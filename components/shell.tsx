@@ -90,8 +90,7 @@ export function Shell({
   return (
     <div className="min-h-screen lg:grid" style={{ gridTemplateColumns: "232px 1fr" }}>
       {/* Sidebar */}
-      <aside className="no-print hidden lg:flex flex-col sticky top-0 h-screen overflow-y-auto scroll-thin"
-        style={{ background: "#f1ecdf", borderRight: "1px solid var(--line)" }}>
+      <aside className="glass-sidebar no-print hidden lg:flex flex-col sticky top-0 h-screen overflow-y-auto scroll-thin">
         <Link href="/dashboard" className="flex items-center gap-2.5 px-5 pt-5 pb-2">
           <Image src="https://lawfic.pro/lawfic-logo.png" alt="LAWFIC" width={34} height={34} className="rounded-[8px] object-cover" priority />
           <span className="leading-tight">
@@ -117,8 +116,7 @@ export function Shell({
 
       <div className="min-w-0 flex flex-col min-h-screen">
         {/* Frosted topbar */}
-        <header className="no-print sticky top-0 z-40"
-          style={{ background: "rgba(246,243,236,.78)", backdropFilter: "blur(16px) saturate(1.4)", WebkitBackdropFilter: "blur(16px) saturate(1.4)", borderBottom: "1px solid var(--line)" }}>
+        <header className="glass-topbar no-print sticky top-0 z-40">
           <div className="mx-auto flex h-[52px] max-w-[1280px] items-center gap-3 px-4 sm:px-6">
             <Link href="/dashboard" className="flex items-center gap-2 lg:hidden">
               <Image src="https://lawfic.pro/lawfic-logo.png" alt="LAWFIC" width={28} height={28} className="rounded-[7px] object-cover" />
@@ -128,7 +126,7 @@ export function Shell({
             <div className="flex-1" />
             <button type="button" onClick={() => setPaletteOpen(true)}
               className="flex h-[32px] items-center gap-2 rounded-[8px] px-2.5 text-[13px] muted transition hover:bg-black/5"
-              style={{ border: "1px solid var(--line-strong)", background: "rgba(255,253,248,.6)" }}>
+              style={{ border: "1px solid var(--line-strong)", background: "rgba(255,254,250,.62)", boxShadow: "inset 0 1px 0 rgba(255,255,255,.8)" }}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
               <span className="hidden sm:inline">Search…</span><kbd>⌘K</kbd>
             </button>
@@ -144,8 +142,7 @@ export function Shell({
       </div>
 
       {/* Mobile bottom nav */}
-      <div className="no-print fixed bottom-0 inset-x-0 z-40 lg:hidden"
-        style={{ background: "rgba(255,253,248,.86)", backdropFilter: "blur(16px)", WebkitBackdropFilter: "blur(16px)", borderTop: "1px solid var(--line)" }}>
+      <div className="glass-bottomnav no-print fixed bottom-0 inset-x-0 z-40 lg:hidden">
         <div className="flex items-stretch justify-around px-1 py-1.5">
           {sections.slice(0, 4).map((s) => (
             <Link key={s} href={`/${s}`} className="flex flex-col items-center gap-0.5 rounded-[8px] px-2.5 py-1 text-[10.5px] font-medium"

@@ -27,7 +27,11 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  compress: true,
   images: {
+    // Logo is a PNG crest; AVIF/WebP cuts it to a fraction of the bytes.
+    formats: ["image/avif", "image/webp"],
+    minimumCacheTTL: 86400,
     // Original LAWFIC crest, served from the live website so the CRM
     // always shows the current official logo.
     remotePatterns: [{ protocol: "https", hostname: "lawfic.pro", pathname: "/lawfic-logo.png" }],

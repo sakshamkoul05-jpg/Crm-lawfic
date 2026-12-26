@@ -31,11 +31,16 @@ function leadFd(lead: Lead, patch: Partial<Record<string, string>> = {}): FormDa
 
 function DeadlineCell({ lead }: { lead: Lead }) {
   const [now, setNow] = useState(() => Date.now());
-  // Live tick, local to this cell so the sheet doesn't re-render every second.
+  // Live tick, local to this cell so the sheet doesn't re-render. Seconds
+  // only display inside the last hour, so tick 1s then and 60s otherwise;
+  // done/no-deadline rows never tick. Keeps big sheets cheap on phones.
+  const doneEarly = lead.status === "completed" || lead.status === "lost";
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000);
+    if (!lead.deadline || doneEarly) return;
+    const ms = Math.abs(new Date(lead.deadline).getTime() - Date.now()) < 3600_000 ? 1000 : 60_000;
+    const t = setInterval(() => setNow(Date.now()), ms);
     return () => clearInterval(t);
-  }, []);
+  }, [lead.deadline, doneEarly]);
   if (!lead.deadline) return <span className="faint">—</span>;
   const done = lead.status === "completed" || lead.status === "lost";
   const tl = timeLeft(lead.deadline, now);

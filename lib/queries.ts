@@ -85,6 +85,15 @@ export async function listCustomers(
   return rows<Customer>(query.limit(filters.limit ?? 500));
 }
 
+export async function getCustomer(_profile: Profile, id: string): Promise<Customer | null> {
+  if (!isSupabaseConfigured) return null;
+  const supabase = await createClient();
+  if (!supabase) return null;
+  return single<Customer>(
+    supabase.from("customers").select("*").eq("id", id).maybeSingle(),
+  );
+}
+
 const QUOTATION_SELECT =
   "*, customer:customers(id,name,brand), lines:quotation_lines(id,service_id,description,govt_fee_paise,professional_fee_paise,sort_order)";
 const INVOICE_SELECT =
@@ -239,26 +248,30 @@ export async function listApprovals(_profile: Profile): Promise<ApprovalItem[]> 
 
   const [leads, quotations, invoices, orders] = await Promise.all([
     rows<Lead>(
-      supabase.from("leads").select("*").eq("approval_status", "submitted").limit(200),
+      supabase
+        .from("leads")
+        .select("id,client_name,service_name,quote_amount_paise,created_by,created_at,submitted_at")
+        .eq("approval_status", "submitted")
+        .limit(200),
     ),
     rows<Quotation>(
       supabase
         .from("quotations")
-        .select("*, customer:customers(id,name,brand)")
+        .select("id,number,total_paise,created_by,created_at, customer:customers(name)")
         .eq("approval_status", "submitted")
         .limit(200),
     ),
     rows<Invoice>(
       supabase
         .from("invoices")
-        .select("*, customer:customers(id,name,brand)")
+        .select("id,number,total_paise,created_by,created_at, customer:customers(name)")
         .eq("approval_status", "submitted")
         .limit(200),
     ),
     rows<Order>(
       supabase
         .from("orders")
-        .select("*, customer:customers(id,name,brand)")
+        .select("id,service_name,amount_paise,created_by,created_at, customer:customers(name)")
         .eq("approval_status", "submitted")
         .limit(200),
     ),
@@ -479,10 +492,27 @@ export async function getDashboard(profile: Profile): Promise<DashboardData> {
   if (!supabase) return zeroDashboard(now);
 
   const [leads, invoices, approvals, team] = await Promise.all([
-    rows<Lead>(supabase.from("leads").select("*").limit(2000)),
-    rows<Invoice>(supabase.from("invoices").select("*").limit(2000)),
+    rows<Lead>(
+      supabase
+        .from("leads")
+        .select(
+          "id,client_name,service_name,status,deadline,created_at,assigned_to,created_by,payout_status,payout_paise",
+        )
+        .limit(2000),
+    ),
+    rows<Invoice>(
+      supabase
+        .from("invoices")
+        .select("id,number,status,total_paise,amount_paid_paise,due_date,updated_at")
+        .limit(2000),
+    ),
     listApprovals(profile),
-    isManagerOrAdmin(profile) ? listTeam(profile) : Promise.resolve([] as Profile[]),
+    // Dashboard only needs names for the workload list — not full profiles.
+    isManagerOrAdmin(profile)
+      ? rows<Pick<Profile, "id" | "full_name" | "email">>(
+          supabase.from("profiles").select("id,full_name,email").limit(500),
+        )
+      : Promise.resolve([] as Pick<Profile, "id" | "full_name" | "email">[]),
   ]);
 
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(
@@ -615,4 +645,105 @@ export async function getDashboard(profile: Profile): Promise<DashboardData> {
       count: leads.filter((l) => l.status === status).length,
     })),
   };
+}
+
+// -------------------------------------------------------------- palette
+
+export interface PaletteRecordRow {
+  label: string;
+  sub: string;
+  href: string;
+  kind: string;
+}
+
+/**
+ * ⌘K palette recents. Deliberately tiny: only the columns the palette
+ * renders, hard-limited per entity. The layout runs on every page, so
+ * this must never grow into full list fetches. RLS scopes every row;
+ * callers pass only the sections the user may see.
+ */
+export async function listPaletteRecords(
+  sections: readonly string[],
+): Promise<PaletteRecordRow[]> {
+  if (!isSupabaseConfigured) return [];
+  const supabase = await createClient();
+  if (!supabase) return [];
+  const has = (s: string) => sections.includes(s);
+  const none = Promise.resolve([] as never[]);
+
+  const [leads, customers, quotations, invoices, orders] = await Promise.all([
+    has("leads")
+      ? rows<Pick<Lead, "client_name" | "service_name">>(
+          supabase
+            .from("leads")
+            .select("client_name,service_name")
+            .order("created_at", { ascending: false })
+            .limit(10),
+        )
+      : none,
+    has("customers")
+      ? rows<Pick<Customer, "id" | "name" | "brand" | "email" | "phone">>(
+          supabase
+            .from("customers")
+            .select("id,name,brand,email,phone")
+            .order("name", { ascending: true })
+            .limit(10),
+        )
+      : none,
+    has("quotations")
+      ? rows<Pick<Quotation, "number"> & { customer: { name: string } | null }>(
+          supabase
+            .from("quotations")
+            .select("number, customer:customers(name)")
+            .order("created_at", { ascending: false })
+            .limit(8),
+        )
+      : none,
+    has("invoices")
+      ? rows<Pick<Invoice, "id" | "number"> & { customer: { name: string } | null }>(
+          supabase
+            .from("invoices")
+            .select("id,number, customer:customers(name)")
+            .order("created_at", { ascending: false })
+            .limit(8),
+        )
+      : none,
+    has("orders")
+      ? rows<Pick<Order, "service_name"> & { customer: { name: string } | null }>(
+          supabase
+            .from("orders")
+            .select("service_name, customer:customers(name)")
+            .order("created_at", { ascending: false })
+            .limit(8),
+        )
+      : none,
+  ]);
+
+  return [
+    ...leads.map((l) => ({ label: l.client_name, sub: l.service_name, href: "/leads", kind: "lead" })),
+    ...customers.map((c) => ({
+      label: c.name,
+      sub: c.brand ?? c.email ?? c.phone ?? "Customer",
+      href: `/customers?customer=${c.id}`,
+      kind: "customer",
+    })),
+    ...quotations.map((q) => ({
+      label: q.number,
+      sub: q.customer?.name ?? "Quotation",
+      href: "/quotations",
+      kind: "quotation",
+    })),
+    ...invoices.map((i) => ({
+      label: i.number,
+      sub: i.customer?.name ?? "Invoice",
+      href: `/invoices/${i.id}/print`,
+      kind: "invoice",
+    })),
+    ...orders.map((o) => ({
+      label: o.service_name,
+      sub: o.customer?.name ?? "Order",
+      href: "/orders",
+      kind: "order",
+    })),
+  ];
 }

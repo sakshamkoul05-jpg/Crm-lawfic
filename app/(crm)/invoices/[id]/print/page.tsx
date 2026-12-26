@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { fmtDate, titleCase } from "@/components/format";
 import { PrintButton } from "@/components/print-button";
-import { fetchCustomers, fetchInvoices } from "@/components/server-data";
+import { fetchCustomer, fetchInvoice } from "@/components/server-data";
 import { StatusBadge } from "@/components/ui";
 import { requireSection } from "@/lib/auth";
 import { paymentSplit } from "@/lib/permissions";
@@ -18,10 +18,9 @@ export default async function InvoicePrintPage({
 }) {
   const profile = await requireSection("invoices");
   const { id } = await params;
-  const [invoices, customers] = await Promise.all([fetchInvoices(profile), fetchCustomers(profile)]);
-  const inv = invoices.find((i) => i.id === id);
+  const inv = await fetchInvoice(profile, id);
   if (!inv) notFound();
-  const customer = customers.find((c) => c.id === inv.customer_id);
+  const customer = await fetchCustomer(profile, inv.customer_id);
   const split = paymentSplit(inv.total_paise);
   const balance = inv.total_paise - inv.amount_paid_paise;
 

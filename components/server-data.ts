@@ -7,8 +7,10 @@
  * shapes whose return type the spec leaves open (approvals, history).
  */
 import {
+  getCustomer,
   getCustomerHistory,
   getDashboard,
+  getInvoice,
   listApprovals,
   listAudit,
   listCustomers,
@@ -74,6 +76,10 @@ export const fetchAllServices = (p: Profile) =>
     () => (listServices as unknown as (p: Profile, f: { includeInactive: boolean }) => Promise<Service[]>)(p, { includeInactive: true }),
     [] as Service[],
   );
+export const fetchInvoice = (p: Profile, id: string) =>
+  safe(() => getInvoice(p, id), null as Invoice | null);
+export const fetchCustomer = (p: Profile, id: string) =>
+  safe(() => getCustomer(p, id), null as Customer | null);
 export const fetchTeam = (p: Profile) => safe(() => (listTeam as Q<Profile[]>)(p), [] as Profile[]);
 export const fetchAudit = (p: Profile) => safe(() => (listAudit as Q<AuditEntry[]>)(p), [] as AuditEntry[]);
 

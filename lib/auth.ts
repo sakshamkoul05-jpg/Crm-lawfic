@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { cache } from "react";
 import { canSeeSection, visibleSections } from "./permissions";
 import { isSupabaseConfigured } from "./supabase/config";
 import { createClient } from "./supabase/server";
@@ -9,7 +10,12 @@ import type { Profile, Section } from "./types";
  * there is no session, no profile row exists, or the profile is inactive.
  * An inactive profile is treated as no access everywhere.
  */
-export async function getProfile(): Promise<Profile | null> {
+/**
+ * Memoised per request (React cache): layout + page both resolve the
+ * profile, so this halves auth/profile round-trips per navigation.
+ * Per-request only — nothing is shared across users or requests.
+ */
+export const getProfile = cache(async (): Promise<Profile | null> => {
   if (!isSupabaseConfigured) return null;
   const supabase = await createClient();
   if (!supabase) return null;
@@ -32,7 +38,7 @@ export async function getProfile(): Promise<Profile | null> {
   profile.sections = profile.sections ?? {};
   profile.permissions = profile.permissions ?? {};
   return profile;
-}
+});
 
 /** Profile or redirect: /setup when unconfigured, /login otherwise. */
 export async function requireProfile(): Promise<Profile> {
