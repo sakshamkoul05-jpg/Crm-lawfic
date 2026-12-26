@@ -164,6 +164,14 @@ export async function listFolders(_profile: Profile): Promise<Folder[]> {
   if (!isSupabaseConfigured) return [];
   const supabase = await createClient();
   if (!supabase) return [];
+  const ordered = await rows<Folder>(
+    supabase.from("folders").select("*")
+      .order("sort_order", { ascending: true })
+      .order("name", { ascending: true })
+      .limit(1000),
+  );
+  if (ordered.length > 0) return ordered;
+  // Pre-migration 0004 (no sort_order column) or genuinely empty: name order.
   return rows<Folder>(
     supabase.from("folders").select("*").order("name", { ascending: true }).limit(1000),
   );

@@ -1,7 +1,7 @@
 /**
  * RLS tests for the LAWFIC CRM database layer.
  *
- * Runs the real migrations (supabase/migrations/0001–0003) against an
+ * Runs the real migrations (supabase/migrations/0001–0004) against an
  * in-process Postgres (pglite) with minimal Supabase stubs:
  *   - auth.users table + auth.uid() reading the request.jwt.claim.sub setting
  *     (exactly how Supabase exposes the JWT subject to policies)
@@ -117,7 +117,7 @@ before(async () => {
   `);
 
   // --- Real migrations ------------------------------------------------------
-  for (const file of ["0001_schema.sql", "0002_rls.sql", "0003_storage_and_seed.sql"]) {
+  for (const file of ["0001_schema.sql", "0002_rls.sql", "0003_storage_and_seed.sql", "0004_invoice_templates_share_folders.sql"]) {
     let sql = readFileSync(join(migrationsDir, file), "utf8");
     if (file === "0001_schema.sql") {
       const stripped = sql.replace(/create extension if not exists pgcrypto;/, "-- pgcrypto: not bundled in pglite, stripped for tests");
@@ -732,4 +732,89 @@ test("anon can read nothing", async () => {
   } finally {
     await db.exec(`reset role;`);
   }
+});
+
+test("0004: share links are owner-scoped, anon-blind, revoke-only", async () => {
+  const hash = "a".repeat(64);
+  await asUser(STAFF1, async () => {
+    await db.query(
+      `insert into public.invoice_share_links (invoice_id, token_hash, created_by, expires_at)
+       values ($1, $2, $3, now() + interval '30 days')`,
+      [INV1, hash, STAFF1],
+    );
+    assert.equal((await rows(`select id from public.invoice_share_links`)).length, 1);
+  });
+  await asUser(STAFF2, async () => {
+    assert.equal(
+      (await rows(`select id from public.invoice_share_links`)).length, 0,
+      "another staff member cannot see the link",
+    );
+    await assert.rejects(
+      db.query(
+        `insert into public.invoice_share_links (invoice_id, token_hash, created_by, expires_at)
+         values ($1, $2, $3, now() + interval '30 days')`,
+        [INV1, "b".repeat(64), STAFF2],
+      ),
+      /row-level security/,
+      "staff cannot share someone else's invoice",
+    );
+  });
+  await db.exec(`set role anon;`);
+  try {
+    await assert.rejects(
+      db.query(`select id from public.invoice_share_links`),
+      /permission denied/,
+      "anon cannot read share links at all",
+    );
+  } finally {
+    await db.exec(`reset role;`);
+  }
+  await asUser(STAFF1, async () => {
+    assert.equal(
+      await affected(`update public.invoice_share_links set revoked_at = now() where token_hash = $1`, [hash]),
+      1, "owner can revoke",
+    );
+    await assert.rejects(
+      db.query(`delete from public.invoice_share_links where token_hash = $1`, [hash]),
+      /permission denied/,
+      "no delete verb for app roles — revoke is the only off switch",
+    );
+  });
+});
+
+test("0004: folder sort_order backfilled, cycle move rejected by trigger", async () => {
+  await db.query(
+    `insert into public.folders (id, name, created_by) values ($1, 'Order test', $2)
+     on conflict (id) do nothing`,
+    [FOLDER1, STAFF1],
+  );
+  const [f] = await rows(`select sort_order from public.folders where id = $1`, [FOLDER1]);
+  assert.equal(typeof f.sort_order, "number");
+  const [inv] = await rows(`select template from public.invoices where id = $1`, [INV1]);
+  assert.equal(inv.template, "classic", "existing invoices default to Classic LAWFIC");
+
+  // Child folder under FOLDER1, then try to move FOLDER1 inside its child.
+  const CHILD = "f0000000-0000-4000-8000-000000000099";
+  await db.query(
+    `insert into public.folders (id, name, parent_id, created_by) values ($1, 'Child', $2, $3)
+     on conflict (id) do nothing`,
+    [CHILD, FOLDER1, STAFF1],
+  );
+  await asUser(STAFF1, async () => {
+    await assert.rejects(
+      db.query(`update public.folders set parent_id = $1 where id = $2`, [CHILD, FOLDER1]),
+      /cannot be moved into itself/,
+      "DB trigger blocks folder cycles even if the client forgets",
+    );
+    assert.equal(
+      await affected(`update public.folders set sort_order = 30 where id = $1`, [FOLDER1]),
+      1, "staff can reorder own folder",
+    );
+  });
+  await asUser(STAFF2, async () => {
+    assert.equal(
+      await affected(`update public.folders set sort_order = 40 where id = $1`, [FOLDER1]),
+      0, "staff cannot reorder another staff member's folder",
+    );
+  });
 });

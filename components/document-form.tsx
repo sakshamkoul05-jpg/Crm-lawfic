@@ -2,7 +2,9 @@
 
 import { useMemo, useState } from "react";
 import { computeTotals, paymentSplit } from "@/lib/permissions";
-import { inr, type ActionResult, type Customer, type Folder, type LineItem, type Service } from "@/lib/types";
+import { asTemplate, type InvoiceTemplate } from "@/lib/invoice-templates";
+import { inr, type ActionResult, type Customer, type Folder, type Invoice, type LineItem, type Service } from "@/lib/types";
+import { TemplateGallery } from "./template-gallery";
 import { setMoney } from "./actions-client";
 import { rupeesInput, titleCase } from "./format";
 import { ActionForm, Modal, SubmitRow } from "./ui-client";
@@ -31,7 +33,7 @@ export function DocumentFormModal({
   initial?: {
     customer_id: string; status: string; gst_rate_bp: number; notes: string | null;
     valid_until?: string | null; due_date?: string | null; folder_id?: string | null;
-    amount_paid_paise?: number; lines?: LineItem[];
+    amount_paid_paise?: number; lines?: LineItem[]; template?: string;
   };
   onClose: () => void;
   action: (fd: FormData) => Promise<ActionResult>;
@@ -40,6 +42,8 @@ export function DocumentFormModal({
     initial?.lines?.length ? initial.lines.map(toDraft) : [{ service_id: "", description: "", govt: "", professional: "" }],
   );
   const [gstPercent, setGstPercent] = useState(String((initial?.gst_rate_bp ?? 1800) / 100));
+  const [template, setTemplate] = useState<InvoiceTemplate>(asTemplate(initial?.template));
+  const [customerId, setCustomerId] = useState(initial?.customer_id ?? "");
 
   const totals = useMemo(() => {
     const parsed = lines.map((l) => ({
@@ -76,6 +80,7 @@ export function DocumentFormModal({
           fd.set("gst_rate_bp", String(Math.round((Number(gstPercent) || 0) * 100)));
           if (kind === "invoice") {
             setMoney(fd, ["amount_paid"], "amount_paid_paise", String(fd.get("amount_paid") ?? ""));
+            fd.set("template", template);
           }
           return action(fd);
         }}
@@ -84,7 +89,8 @@ export function DocumentFormModal({
         <div className="grid gap-3 sm:grid-cols-3">
           <div>
             <label className="label">Customer *</label>
-            <select name="customer_id" required className="select" defaultValue={initial?.customer_id ?? ""}>
+            <select name="customer_id" required className="select" value={customerId}
+              onChange={(e) => setCustomerId(e.target.value)}>
               <option value="" disabled>Choose customer</option>
               {customers.map((c) => <option key={c.id} value={c.id}>{c.name}{c.brand ? ` · ${c.brand}` : ""}</option>)}
             </select>
@@ -192,9 +198,37 @@ export function DocumentFormModal({
           </div>
         </div>
 
+        {kind === "invoice" ? (
+          <div className="mt-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
+              <h3 className="text-[13.5px]">Invoice template</h3>
+              <span className="muted text-[12px]">Live preview with your lines above — Classic is the previous lawfic.pro bill.</span>
+            </div>
+            <TemplateGallery
+              value={template} onChange={setTemplate}
+              invoice={{
+                id: docId ?? "draft", number: docId ? "LF/INV/…" : "LF/INV/2027/…",
+                customer_id: customerId, quotation_id: null, folder_id: null,
+                created_by: "", assigned_to: null, status: "issued",
+                approval_status: "draft", approval_comment: null,
+                ...totals, gst_rate_bp: Math.round((Number(gstPercent) || 0) * 100),
+                amount_paid_paise: initial?.amount_paid_paise ?? 0,
+                due_date: initial?.due_date ?? null, notes: initial?.notes ?? null,
+                template, created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+                lines: lines.filter((l) => l.description.trim()).map((l) => ({
+                  description: l.description,
+                  govt_fee_paise: Math.round((Number(l.govt) || 0) * 100),
+                  professional_fee_paise: Math.round((Number(l.professional) || 0) * 100),
+                })),
+              } as Invoice}
+              customer={customers.find((c) => c.id === customerId) ?? null}
+            />
+          </div>
+        ) : null}
+
         <div className="mt-4"><label className="label">Notes</label>
           <textarea name="notes" rows={2} className="input" defaultValue={initial?.notes ?? ""} /></div>
-        <SubmitRow label={docId ? `Save ${kind}` : `Create ${kind}`} onCancel={onClose} />
+        <SubmitRow label={docId ? `Save ${kind}` : kind === "invoice" ? "Generate invoice" : `Create ${kind}`} onCancel={onClose} />
       </ActionForm>
     </Modal>
   );

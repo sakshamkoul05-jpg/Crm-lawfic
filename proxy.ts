@@ -18,7 +18,7 @@ import { SUPABASE_ANON_KEY, SUPABASE_URL, isSupabaseConfigured } from "@/lib/sup
  *   /dashboard.
  */
 
-const PUBLIC_PATHS = ["/login", "/forgot-password", "/reset-password", "/setup"];
+const PUBLIC_PATHS = ["/login", "/forgot-password", "/reset-password", "/setup", "/share"];
 
 function isPublic(pathname: string): boolean {
   return (

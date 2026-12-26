@@ -12,9 +12,12 @@ import { requestPasswordReset, signIn, signOut, updatePassword } from "@/lib/act
 import { approveRecord, rejectRecord, sendBackRecord } from "@/lib/actions/approvals";
 import { createCustomer, deleteCustomer, updateCustomer } from "@/lib/actions/customers";
 import {
-  createFolder, createInvoice, deleteFile, deleteFolder, deleteInvoice, moveFile,
-  renameFolder, submitInvoice, updateInvoice, uploadFile,
+  createFolder, createInvoice, createShareLink, deleteFile, deleteFolder, deleteInvoice,
+  listShareLinks, moveFile, moveFolder, renameFolder, reorderFolders, revokeShareLink,
+  setInvoiceTemplate, submitInvoice, updateInvoice, uploadFile,
 } from "@/lib/actions/invoices";
+import type { InvoiceTemplate } from "@/lib/invoice-templates";
+import type { InvoiceShareLink } from "@/lib/types";
 import { assignLead, completeLead, createLead, deleteLead, submitLead, updateLead } from "@/lib/actions/leads";
 import { createOrder, deleteOrder, submitOrder, updateOrder } from "@/lib/actions/orders";
 import {
@@ -58,6 +61,21 @@ export const invoiceActions = {
     (moveFile as unknown as (id: string, folder: string | null) => Promise<ActionResult>)(fileId, folderId),
   deleteFolder: byId(deleteFolder), deleteFile: byId(deleteFile),
   uploadFile: form(uploadFile),
+  setTemplate: (id: string, template: InvoiceTemplate) =>
+    (setInvoiceTemplate as unknown as (i: string, t: string) => Promise<ActionResult>)(id, template),
+  createShareLink: (id: string, template: InvoiceTemplate) =>
+    (createShareLink as unknown as (
+      i: string, t: string,
+    ) => Promise<{ ok: true; id: string; url: string; expires_at: string } | { ok: false; error: string }>)(id, template),
+  listShareLinks: (id: string) =>
+    (listShareLinks as unknown as (
+      i: string,
+    ) => Promise<{ ok: true; links: InvoiceShareLink[] } | { ok: false; error: string }>)(id),
+  revokeShareLink: byId(revokeShareLink),
+  reorderFolders: (orderedIds: string[]) =>
+    (reorderFolders as unknown as (ids: string[]) => Promise<ActionResult>)(orderedIds),
+  moveFolder: (id: string, parentId: string | null) =>
+    (moveFolder as unknown as (i: string, p: string | null) => Promise<ActionResult>)(id, parentId),
 };
 export const orderActions = {
   create: form(createOrder), update: form(updateOrder),

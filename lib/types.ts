@@ -156,6 +156,8 @@ export interface Invoice {
   amount_paid_paise: number;
   due_date: string | null;
   notes: string | null;
+  /** Invoice template (migration 0004); absent before it runs. */
+  template?: "classic" | "modern" | "minimal";
   created_at: string;
   updated_at: string;
   lines?: LineItem[];
@@ -168,6 +170,20 @@ export interface Folder {
   parent_id: string | null;
   customer_id: string | null;
   created_by: string;
+  /** Manual sibling order (migration 0004); absent before it runs. */
+  sort_order?: number;
+  created_at: string;
+}
+
+export interface InvoiceShareLink {
+  id: string;
+  invoice_id: string;
+  template: "classic" | "modern" | "minimal";
+  created_by: string;
+  expires_at: string;
+  revoked_at: string | null;
+  last_viewed_at: string | null;
+  view_count: number;
   created_at: string;
 }
 

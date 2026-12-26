@@ -36,6 +36,10 @@ Supabase dashboard → SQL Editor → run in order:
 1. `supabase/migrations/0001_schema.sql`
 2. `supabase/migrations/0002_rls.sql`
 3. `supabase/migrations/0003_storage_and_seed.sql`
+4. `supabase/migrations/0004_invoice_templates_share_folders.sql`
+   (invoice templates, secure expiring share links, folder ordering;
+   the app degrades gracefully until this runs, but share links and
+   persisted folder order need it)
    (creates the private `invoice-files` storage bucket + seeds 20 services;
    only the 4 known prices are set — admin fills the rest in Services.)
 

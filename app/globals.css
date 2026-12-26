@@ -244,9 +244,14 @@ kbd {
 }
 
 @media print {
+  @page { size: A4; margin: 12mm; }
   body::before { display: none; }
   body { background: #fff; }
   .no-print { display: none !important; }
   .print-area { padding: 0 !important; margin: 0 !important; max-width: none !important; }
-  .print-card { border: none !important; box-shadow: none !important; }
+  .print-card {
+    border: none !important; box-shadow: none !important; border-radius: 0 !important;
+    print-color-adjust: exact; -webkit-print-color-adjust: exact;
+    break-inside: avoid;
+  }
 }

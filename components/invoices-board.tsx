@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { asTemplate, sortFolders, wouldCreateCycle } from "@/lib/invoice-templates";
 import { canDelete, canEditRecord, isLockedForStaff, isManagerOrAdmin } from "@/lib/permissions";
 import { inr, type CrmFile, type Customer, type Folder, type Invoice, type Profile, type Service } from "@/lib/types";
 import { invoiceActions } from "./actions-client";
 import { DocumentFormModal } from "./document-form";
+import { ShareSheet } from "./share-sheet";
 import { fmtDate } from "./format";
 import { EmptyState, StatusBadge } from "./ui";
 import { ActionButton, ActionForm, Modal, SubmitRow } from "./ui-client";
@@ -27,6 +29,10 @@ export function InvoicesBoard({
   const [newFolder, setNewFolder] = useState(false);
   const [renaming, setRenaming] = useState<Folder | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [sharing, setSharing] = useState<Invoice | null>(null);
+  const [folderOrder, setFolderOrder] = useState<string[] | null>(null);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [dropId, setDropId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [, start] = useTransition();
 
@@ -38,7 +44,13 @@ export function InvoicesBoard({
     while (cur) { chain.unshift(cur); cur = cur.parent_id ? folderById.get(cur.parent_id) : undefined; }
     return chain;
   }, [view, folderById]);
-  const childFolders = folders.filter((f) =>
+  const orderedFolders = useMemo(() => {
+    const base = sortFolders(folders);
+    if (!folderOrder) return base;
+    const rank = new Map(folderOrder.map((id, i) => [id, i]));
+    return [...base].sort((a, b) => (rank.get(a.id) ?? 999) - (rank.get(b.id) ?? 999));
+  }, [folders, folderOrder]);
+  const childFolders = orderedFolders.filter((f) =>
     view.kind === "folder" ? f.parent_id === view.id : view.kind === "all" ? !f.parent_id : false);
   const inView = (folderId: string | null) =>
     view.kind === "all" ? true : view.kind === "unfiled" ? !folderId : folderId === view.id;
@@ -53,6 +65,42 @@ export function InvoicesBoard({
   const run = (fn: () => Promise<import("@/lib/types").ActionResult>) =>
     start(async () => { setError(null); const r = await fn(); if (r.ok) router.refresh(); else setError(r.error); });
 
+  const canReorder = (f: Folder) => isManagerOrAdmin(profile) || f.created_by === profile.id;
+  const persistOrder = (siblings: Folder[]) => {
+    // Optimistic: paint the new order instantly, persist in background.
+    setFolderOrder((prev) => {
+      const rest = (prev ?? sortFolders(folders).map((f) => f.id))
+        .filter((id) => !siblings.some((f) => f.id === id));
+      return [...siblings.map((f) => f.id), ...rest];
+    });
+    start(async () => {
+      const r = await invoiceActions.reorderFolders(siblings.map((f) => f.id));
+      if (!r.ok) { setError(r.error); setFolderOrder(null); }
+      router.refresh();
+    });
+  };
+  const moveSibling = (folder: Folder, direction: "up" | "down") => {
+    const siblings = childFolders;
+    const idx = siblings.findIndex((f) => f.id === folder.id);
+    const swap = direction === "up" ? idx - 1 : idx + 1;
+    if (idx < 0 || swap < 0 || swap >= siblings.length) return;
+    const next = [...siblings];
+    [next[idx], next[swap]] = [next[swap], next[idx]];
+    persistOrder(next);
+  };
+  const dropOn = (target: Folder) => {
+    if (!dragId || dragId === target.id) return;
+    const siblings = childFolders;
+    const from = siblings.findIndex((f) => f.id === dragId);
+    const to = siblings.findIndex((f) => f.id === target.id);
+    if (from < 0 || to < 0) return;
+    const next = [...siblings];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    setDragId(null); setDropId(null);
+    persistOrder(next);
+  };
+
   return (
     <>
       <div className="flex flex-wrap items-center gap-2 mb-3">
@@ -61,7 +109,7 @@ export function InvoicesBoard({
         <a href="/api/export/invoices" className="btn btn-ghost">Export CSV</a>
         <button type="button" className="btn btn-ghost" onClick={() => setNewFolder(true)}>+ Folder</button>
         <button type="button" className="btn btn-ghost" onClick={() => setUploading(true)}>Upload file</button>
-        <button type="button" className="btn" onClick={() => setAdding(true)} disabled={customers.length === 0}>+ New invoice</button>
+        <button type="button" className="btn" onClick={() => setAdding(true)} disabled={customers.length === 0}>Generate invoice</button>
       </div>
       {customers.length === 0 ? <p className="field-error mb-3">Add a customer first — invoices are always issued to a customer.</p> : null}
       {error ? <p className="field-error mb-3">{error}</p> : null}
@@ -82,8 +130,18 @@ export function InvoicesBoard({
       {/* Folders */}
       {childFolders.length > 0 ? (
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 mb-4">
-          {childFolders.map((f) => (
-            <div key={f.id} className="card px-3.5 py-3 group">
+          {childFolders.map((f, idx) => (
+            <div key={f.id} className="card px-3.5 py-3 group"
+              draggable={canReorder(f)}
+              onDragStart={() => setDragId(f.id)}
+              onDragEnd={() => { setDragId(null); setDropId(null); }}
+              onDragOver={(e) => { if (dragId && dragId !== f.id) { e.preventDefault(); setDropId(f.id); } }}
+              onDrop={(e) => { e.preventDefault(); dropOn(f); }}
+              style={{
+                opacity: dragId === f.id ? 0.45 : 1,
+                outline: dropId === f.id ? "2px dashed var(--brass)" : undefined,
+                outlineOffset: 2, transition: "opacity .15s ease",
+              }}>
               <button type="button" className="flex w-full items-center gap-2 text-left" onClick={() => setView({ kind: "folder", id: f.id })}>
                 <span aria-hidden className="text-[17px]">📁</span>
                 <span className="min-w-0 flex-1">
@@ -91,8 +149,17 @@ export function InvoicesBoard({
                   <span className="block text-[11.5px] muted tnum">{folderCount(f.id)} item{folderCount(f.id) === 1 ? "" : "s"}</span>
                 </span>
               </button>
-              <div className="flex gap-1 mt-2">
-                <button type="button" className="btn btn-quiet btn-sm" onClick={() => setRenaming(f)}>Rename</button>
+              <div className="flex flex-wrap gap-1 mt-2">
+                {canReorder(f) ? (
+                  <>
+                    <span className="btn btn-quiet btn-sm" title="Drag to reorder" aria-hidden style={{ cursor: "grab" }}>⠿</span>
+                    <button type="button" className="btn btn-quiet btn-sm" aria-label={`Move ${f.name} up`}
+                      disabled={idx === 0} onClick={() => moveSibling(f, "up")}>↑</button>
+                    <button type="button" className="btn btn-quiet btn-sm" aria-label={`Move ${f.name} down`}
+                      disabled={idx === childFolders.length - 1} onClick={() => moveSibling(f, "down")}>↓</button>
+                  </>
+                ) : null}
+                <button type="button" className="btn btn-quiet btn-sm" onClick={() => setRenaming(f)}>Rename / move</button>
                 {canDelete(profile, "folder") ? (
                   <ActionButton label="Delete" className="btn btn-danger btn-sm" run={() => invoiceActions.deleteFolder(f.id)}
                     confirm={{ title: "Delete this folder?", body: `“${f.name}” will be deleted. Invoices and files inside keep existing but become unfiled, unless the database blocks it.` }} />
@@ -108,7 +175,7 @@ export function InvoicesBoard({
         <EmptyState
           title={invoices.length === 0 && files.length === 0 ? "No invoices yet" : "Nothing in this view"}
           sub={invoices.length === 0 ? "Create an invoice or convert a quotation. Numbers are issued automatically (LF/INV/…). Files can be uploaded into folders." : "Try another folder or clear the search."}
-          action={customers.length ? <button type="button" className="btn" onClick={() => setAdding(true)}>+ New invoice</button> : undefined}
+          action={customers.length ? <button type="button" className="btn" onClick={() => setAdding(true)}>Generate invoice</button> : undefined}
         />
       ) : (
         <>
@@ -140,6 +207,7 @@ export function InvoicesBoard({
                         <td>
                           <div className="flex flex-wrap gap-1.5 justify-end">
                             <Link href={`/invoices/${inv.id}/print`} className="btn btn-quiet btn-sm">Print</Link>
+                            <button type="button" className="btn btn-quiet btn-sm" onClick={() => setSharing(inv)}>Share</button>
                             {editable ? <button type="button" className="btn btn-quiet btn-sm" onClick={() => setEditing(inv)}>Edit</button> : null}
                             {editable && inv.approval_status !== "submitted" && inv.approval_status !== "approved" ? (
                               <ActionButton label="Submit" run={() => invoiceActions.submit(inv.id)} />
@@ -194,7 +262,7 @@ export function InvoicesBoard({
       )}
 
       {adding ? (
-        <DocumentFormModal kind="invoice" title="New invoice" customers={customers} services={services} folders={folders}
+        <DocumentFormModal kind="invoice" title="Generate invoice" customers={customers} services={services} folders={folders}
           initial={{ customer_id: "", status: "draft", gst_rate_bp: 1800, notes: null, folder_id: view.kind === "folder" ? view.id : null }}
           onClose={() => setAdding(false)} action={invoiceActions.create} />
       ) : null}
@@ -231,15 +299,45 @@ export function InvoicesBoard({
       ) : null}
 
       {renaming ? (
-        <Modal title="Rename folder" onClose={() => setRenaming(null)}>
+        <Modal title="Rename / move folder" sub="Moving a folder keeps everything inside it. A folder cannot go inside itself." onClose={() => setRenaming(null)}>
           <ActionForm
-            action={(fd) => invoiceActions.renameFolder(renaming.id, String(fd.get("name") ?? ""))}
+            action={async (fd) => {
+              const name = String(fd.get("name") ?? "");
+              const parent = String(fd.get("parent_id") ?? "") || null;
+              if (name !== renaming.name) {
+                const r = await invoiceActions.renameFolder(renaming.id, name);
+                if (!r.ok) return r;
+              }
+              if (parent !== (renaming.parent_id ?? null)) {
+                return invoiceActions.moveFolder(renaming.id, parent);
+              }
+              return { ok: true as const };
+            }}
             onSuccess={() => setRenaming(null)}>
             <label className="label">Folder name *</label>
             <input name="name" required className="input" defaultValue={renaming.name} />
-            <SubmitRow label="Rename" onCancel={() => setRenaming(null)} />
+            <label className="label mt-3">Inside folder</label>
+            <select name="parent_id" className="select" defaultValue={renaming.parent_id ?? ""}>
+              <option value="">Top level</option>
+              {sortFolders(folders)
+                .filter((f) => f.id !== renaming.id && !wouldCreateCycle(folders, renaming.id, f.id))
+                .map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+            </select>
+            <SubmitRow label="Save" onCancel={() => setRenaming(null)} />
           </ActionForm>
         </Modal>
+      ) : null}
+
+      {sharing ? (
+        <ShareSheet
+          invoice={sharing}
+          customerName={sharing.customer?.name ?? customers.find((c) => c.id === sharing.customer_id)?.name ?? "Customer"}
+          customerPhone={customers.find((c) => c.id === sharing.customer_id)?.whatsapp
+            ?? customers.find((c) => c.id === sharing.customer_id)?.phone ?? null}
+          customerEmail={customers.find((c) => c.id === sharing.customer_id)?.email ?? null}
+          template={asTemplate(sharing.template)}
+          onClose={() => setSharing(null)}
+        />
       ) : null}
 
       {uploading ? (

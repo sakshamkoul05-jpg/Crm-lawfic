@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { writeAudit } from "../audit";
 import {
@@ -10,7 +11,12 @@ import {
   computeTotals,
   isManagerOrAdmin,
 } from "../permissions";
-import type { ActionResult, CrmFile, Folder, Invoice, LineItem } from "../types";
+import {
+  asTemplate, renumberWrites, shareExpiry, sortFolders, wouldCreateCycle,
+  type InvoiceTemplate,
+} from "../invoice-templates";
+import { SITE_URL } from "../supabase/config";
+import type { ActionResult, CrmFile, Folder, Invoice, InvoiceShareLink, LineItem } from "../types";
 import {
   fail,
   fetchRow,
@@ -42,6 +48,7 @@ const invoiceSchema = z.object({
   amount_paid: moneyField,
   due_date: optDateField,
   notes: optText(4000),
+  template: z.enum(["classic", "modern", "minimal"]).optional().default("classic"),
   lines: z.string().optional(),
 });
 
@@ -87,9 +94,7 @@ export async function createInvoice(formData: FormData): Promise<ActionResult> {
   if (serviceError) return fail(serviceError);
   const amountPaid = Math.min(d.amount_paid, totals.total_paise);
 
-  const { data, error } = await g.supabase
-    .from("invoices")
-    .insert({
+  const insertRow = {
       customer_id: d.customer_id,
       quotation_id: d.quotation_id,
       folder_id: d.folder_id,
@@ -102,10 +107,17 @@ export async function createInvoice(formData: FormData): Promise<ActionResult> {
       amount_paid_paise: amountPaid,
       due_date: d.due_date,
       notes: d.notes,
-    })
-    .select("id, number")
-    .single();
-  if (error) return fail(error.message);
+      template: d.template,
+  };
+  let { data, error } = await g.supabase
+    .from("invoices").insert(insertRow).select("id, number").single();
+  if (error && /template/.test(error.message)) {
+    // Migration 0004 not run yet — create without the template column.
+    const { template: _t, ...withoutTemplate } = insertRow;
+    ({ data, error } = await g.supabase
+      .from("invoices").insert(withoutTemplate).select("id, number").single());
+  }
+  if (error || !data) return fail(error?.message ?? "Could not create invoice.");
 
   const lineError = await insertLines(
     g.supabase,
@@ -177,9 +189,7 @@ export async function updateInvoice(formData: FormData): Promise<ActionResult> {
   }
   const amountPaid = Math.min(d.amount_paid, totalPaise);
 
-  const { error } = await g.supabase
-    .from("invoices")
-    .update({
+  const updateRow: Record<string, unknown> = {
       customer_id: d.customer_id,
       folder_id: d.folder_id,
       assigned_to: privileged ? d.assigned_to : existing.assigned_to,
@@ -187,9 +197,14 @@ export async function updateInvoice(formData: FormData): Promise<ActionResult> {
       amount_paid_paise: amountPaid,
       due_date: d.due_date,
       notes: d.notes,
+      template: d.template,
       ...totalsPatch,
-    })
-    .eq("id", raw.id);
+  };
+  let { error } = await g.supabase.from("invoices").update(updateRow).eq("id", raw.id);
+  if (error && /template/.test(error.message)) {
+    const { template: _t, ...withoutTemplate } = updateRow;
+    ({ error } = await g.supabase.from("invoices").update(withoutTemplate).eq("id", raw.id));
+  }
   if (error) return fail(error.message);
 
   if (newLines) {
@@ -476,3 +491,183 @@ export async function uploadFile(formData: FormData): Promise<ActionResult> {
   revalidateInvoices();
   return ok(data.id);
 }
+
+// ------------------------------------------- templates / share / ordering
+
+const MIGRATION_HINT =
+  "This needs migration 0004 (supabase/migrations/0004_invoice_templates_share_folders.sql) — run it in the Supabase SQL editor, then retry.";
+
+function ownsInvoice(profile: { id: string; role: string }, inv: InvoiceRow): boolean {
+  return isManagerOrAdmin(profile as Parameters<typeof isManagerOrAdmin>[0]) || inv.created_by === profile.id || inv.assigned_to === profile.id;
+}
+
+/** Persist the chosen template on an invoice (print + share use it). */
+export async function setInvoiceTemplate(id: string, template: string): Promise<ActionResult> {
+  const g = await guard("invoices");
+  if (!g.ok) return fail(g.error);
+  if (!uuidField.safeParse(id).success) return fail("id: must be a valid id");
+  const existing = await fetchRow<InvoiceRow>(g.supabase, "invoices", id);
+  if (!existing) return fail("Invoice not found.");
+  if (!ownsInvoice(g.profile, existing)) return fail("This invoice is not yours to change.");
+  const { error } = await g.supabase
+    .from("invoices").update({ template: asTemplate(template) }).eq("id", id);
+  if (error) return fail(/template/.test(error.message) ? MIGRATION_HINT : error.message);
+  await writeAudit(g.supabase, g.profile.id, "invoice.template", "invoice", id, {
+    number: existing.number, template: asTemplate(template),
+  });
+  revalidateInvoices();
+  return ok(id);
+}
+
+export type ShareLinkResult =
+  | { ok: true; id: string; url: string; expires_at: string }
+  | { ok: false; error: string };
+
+/**
+ * Create a Stripe-style hosted-invoice link: 32 random bytes in the URL,
+ * only its SHA-256 hash stored, expiring (30 days after due date, max 120).
+ * The raw URL is returned once and never stored.
+ */
+export async function createShareLink(id: string, template: string): Promise<ShareLinkResult> {
+  const g = await guard("invoices");
+  if (!g.ok) return { ok: false, error: g.error };
+  if (!uuidField.safeParse(id).success) return { ok: false, error: "id: must be a valid id" };
+  const existing = await fetchRow<InvoiceRow>(g.supabase, "invoices", id);
+  if (!existing) return { ok: false, error: "Invoice not found." };
+  if (!ownsInvoice(g.profile, existing)) {
+    return { ok: false, error: "You can only share your own invoices." };
+  }
+  if (existing.status === "void") return { ok: false, error: "A void invoice cannot be shared." };
+
+  const token = randomBytes(32).toString("base64url");
+  const tokenHash = createHash("sha256").update(token).digest("hex");
+  const expires = shareExpiry(new Date(), existing.due_date);
+  const { data, error } = await g.supabase
+    .from("invoice_share_links")
+    .insert({
+      invoice_id: id, token_hash: tokenHash, template: asTemplate(template),
+      created_by: g.profile.id, expires_at: expires.toISOString(),
+    })
+    .select("id, expires_at")
+    .single();
+  if (error || !data) {
+    return { ok: false, error: /invoice_share_links|relation/.test(error?.message ?? "") ? MIGRATION_HINT : (error?.message ?? "Could not create link.") };
+  }
+  await writeAudit(g.supabase, g.profile.id, "invoice.share_created", "invoice", id, {
+    number: existing.number, expires_at: data.expires_at,
+  });
+  const base = SITE_URL || "https://crm-lawfic.vercel.app";
+  return { ok: true, id: data.id, url: `${base}/share/${token}`, expires_at: data.expires_at };
+}
+
+export async function listShareLinks(
+  id: string,
+): Promise<{ ok: true; links: InvoiceShareLink[] } | { ok: false; error: string }> {
+  const g = await guard("invoices");
+  if (!g.ok) return { ok: false, error: g.error };
+  const { data, error } = await g.supabase
+    .from("invoice_share_links")
+    .select("id, invoice_id, template, created_by, expires_at, revoked_at, last_viewed_at, view_count, created_at")
+    .eq("invoice_id", id)
+    .order("created_at", { ascending: false })
+    .limit(20);
+  if (error) return { ok: true, links: [] }; // pre-migration: sheet still works
+  return { ok: true, links: (data ?? []) as InvoiceShareLink[] };
+}
+
+export async function revokeShareLink(linkId: string): Promise<ActionResult> {
+  const g = await guard("invoices");
+  if (!g.ok) return fail(g.error);
+  if (!uuidField.safeParse(linkId).success) return fail("id: must be a valid id");
+  const { data, error } = await g.supabase
+    .from("invoice_share_links")
+    .update({ revoked_at: new Date().toISOString() })
+    .eq("id", linkId)
+    .is("revoked_at", null)
+    .select("id, invoice_id")
+    .maybeSingle();
+  if (error) return fail(error.message);
+  if (!data) return fail("Link not found, already revoked, or not yours to revoke.");
+  await writeAudit(g.supabase, g.profile.id, "invoice.share_revoked", "invoice", data.invoice_id, {
+    link_id: linkId,
+  });
+  revalidateInvoices();
+  return ok(linkId);
+}
+
+async function fetchFolders(
+  supabase: import("@supabase/supabase-js").SupabaseClient,
+): Promise<Folder[] | null> {
+  const { data, error } = await supabase.from("folders").select("*").limit(1000);
+  return error ? null : ((data ?? []) as Folder[]);
+}
+
+function canTouchFolder(profile: { id: string; role: string }, folder: Folder): boolean {
+  return isManagerOrAdmin(profile as Parameters<typeof isManagerOrAdmin>[0]) || folder.created_by === profile.id;
+}
+
+/**
+ * Persist a full sibling order (up/down and drag both land here).
+ * Staff may only reorder folders they created; RLS enforces the same.
+ */
+export async function reorderFolders(orderedIds: string[]): Promise<ActionResult> {
+  const g = await guard("invoices");
+  if (!g.ok) return fail(g.error);
+  if (!Array.isArray(orderedIds) || orderedIds.length === 0 || orderedIds.length > 500) {
+    return fail("orderedIds: invalid order.");
+  }
+  if (orderedIds.some((id) => !uuidField.safeParse(id).success)) return fail("orderedIds: invalid id.");
+  const folders = await fetchFolders(g.supabase);
+  if (!folders) return fail("Could not load folders.");
+  const byId = new Map(folders.map((f) => [f.id, f]));
+  const ordered = orderedIds.map((id) => byId.get(id)).filter(Boolean) as Folder[];
+  if (ordered.length !== orderedIds.length) return fail("Some folders were not found.");
+  if (new Set(ordered.map((f) => f.parent_id ?? "")).size > 1) {
+    return fail("Folders can only be reordered within the same parent.");
+  }
+  if (ordered.some((f) => !canTouchFolder(g.profile, f))) {
+    return fail("You can only reorder your own folders.");
+  }
+  for (const write of renumberWrites(ordered)) {
+    const { error } = await g.supabase
+      .from("folders").update({ sort_order: write.sort_order }).eq("id", write.id);
+    if (error) return fail(/sort_order/.test(error.message) ? MIGRATION_HINT : error.message);
+  }
+  await writeAudit(g.supabase, g.profile.id, "folder.reordered", "folder", ordered[0].id, {
+    count: ordered.length, parent_id: ordered[0].parent_id,
+  });
+  revalidateInvoices();
+  return ok(ordered[0].id);
+}
+
+/** Move a folder under a new parent (or top level), cycle-safe. */
+export async function moveFolder(id: string, parentId: string | null): Promise<ActionResult> {
+  const g = await guard("invoices");
+  if (!g.ok) return fail(g.error);
+  if (!uuidField.safeParse(id).success) return fail("id: must be a valid id");
+  if (parentId !== null && !uuidField.safeParse(parentId).success) return fail("parent_id: must be a valid id");
+  const folders = await fetchFolders(g.supabase);
+  if (!folders) return fail("Could not load folders.");
+  const folder = folders.find((f) => f.id === id);
+  if (!folder) return fail("Folder not found.");
+  if (!canTouchFolder(g.profile, folder)) return fail("You can only move your own folders.");
+  if (parentId && !folders.some((f) => f.id === parentId)) return fail("Destination folder not found.");
+  if (wouldCreateCycle(folders, id, parentId)) {
+    return fail("A folder cannot be moved into itself or its own subfolder.");
+  }
+  const siblings = sortFolders(folders.filter((f) => (f.parent_id ?? null) === parentId && f.id !== id));
+  const sortOrder = siblings.length ? (siblings[siblings.length - 1].sort_order ?? 0) + 10 : 0;
+  let { error } = await g.supabase
+    .from("folders").update({ parent_id: parentId, sort_order: sortOrder }).eq("id", id);
+  if (error && /sort_order/.test(error.message)) {
+    ({ error } = await g.supabase.from("folders").update({ parent_id: parentId }).eq("id", id));
+  }
+  if (error) return fail(error.message);
+  await writeAudit(g.supabase, g.profile.id, "folder.moved", "folder", id, {
+    name: folder.name, from_parent_id: folder.parent_id, to_parent_id: parentId,
+  });
+  revalidateInvoices();
+  return ok(id);
+}
+
+export type { InvoiceTemplate };
