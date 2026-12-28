@@ -97,7 +97,7 @@ export async function getCustomer(_profile: Profile, id: string): Promise<Custom
 const QUOTATION_SELECT =
   "*, customer:customers(id,name,brand), lines:quotation_lines(id,service_id,description,govt_fee_paise,professional_fee_paise,sort_order)";
 const INVOICE_SELECT =
-  "*, customer:customers(id,name,brand), lines:invoice_lines(id,service_id,description,govt_fee_paise,professional_fee_paise,sort_order)";
+  "*, customer:customers(id,name,brand,phone,email), lines:invoice_lines(*)";
 
 function sortLines<T extends { lines?: unknown[] }>(records: T[]): T[] {
   for (const record of records) {

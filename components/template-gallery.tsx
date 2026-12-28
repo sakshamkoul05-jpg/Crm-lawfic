@@ -28,7 +28,7 @@ export function TemplateGallery({
 
   return (
     <div>
-      <div className="grid gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Invoice template">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" role="radiogroup" aria-label="Invoice template">
         {INVOICE_TEMPLATES.map((t) => {
           const selected = value === t;
           return (

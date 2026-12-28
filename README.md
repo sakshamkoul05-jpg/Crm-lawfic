@@ -37,6 +37,11 @@ Supabase dashboard → SQL Editor → run in order:
 2. `supabase/migrations/0002_rls.sql`
 3. `supabase/migrations/0003_storage_and_seed.sql`
 4. `supabase/migrations/0004_invoice_templates_share_folders.sql`
+5. `supabase/migrations/0005_crest_discount_terms.sql`
+   (LAWFIC Crest template — new default, whole-service discount flat/%,
+   editable page-2 Terms & Conditions + admin default T&C in app_settings;
+   app degrades gracefully until this runs, but crest fields/discount
+   detail/terms persistence need it)
    (invoice templates, secure expiring share links, folder ordering;
    the app degrades gracefully until this runs, but share links and
    persisted folder order need it)

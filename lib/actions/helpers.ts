@@ -157,6 +157,8 @@ const lineInputSchema = z.object({
   // … or explicit paise, which takes precedence when present.
   govt_fee_paise: z.number().int().min(0).optional(),
   professional_fee_paise: z.number().int().min(0).optional(),
+  qty: z.number().positive().max(100000).optional(),
+  deliverables: z.string().max(4000).optional().nullable(),
 });
 
 /**
@@ -186,6 +188,8 @@ export function parseLines(raw: string | undefined): { lines: LineItem[] } | { e
       description: line.description,
       govt_fee_paise: govt,
       professional_fee_paise: prof,
+      qty: line.qty ?? 1,
+      deliverables: line.deliverables?.trim() ? line.deliverables.trim() : null,
     });
   }
   return { lines };
@@ -236,7 +240,15 @@ export async function insertLines(
     govt_fee_paise: line.govt_fee_paise,
     professional_fee_paise: line.professional_fee_paise,
     sort_order: i,
+    ...(table === "invoice_lines"
+      ? { qty: line.qty ?? 1, deliverables: line.deliverables ?? null }
+      : {}),
   }));
-  const { error } = await supabase.from(table).insert(rows);
+  let { error } = await supabase.from(table).insert(rows);
+  if (error && /qty|deliverables/.test(error.message)) {
+    // Migration 0005 not run yet — insert without the crest columns.
+    const stripped = rows.map(({ qty: _q, deliverables: _d, ...rest }) => rest);
+    ({ error } = await supabase.from(table).insert(stripped));
+  }
   return error ? error.message : null;
 }

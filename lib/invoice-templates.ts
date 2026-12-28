@@ -13,17 +13,22 @@
  * Pure functions only — unit-tested in tests/invoice-features.test.ts.
  */
 
-export const INVOICE_TEMPLATES = ["classic", "modern", "minimal"] as const;
+export const INVOICE_TEMPLATES = ["crest", "classic", "modern", "minimal"] as const;
 export type InvoiceTemplate = (typeof INVOICE_TEMPLATES)[number];
 
 export const TEMPLATE_META: Record<
   InvoiceTemplate,
   { name: string; tagline: string; bestFor: string }
 > = {
+  crest: {
+    name: "LAWFIC Crest",
+    tagline: "Saksham's quotation design — cream, gold crest watermark, serif",
+    bestFor: "Default — quotations & invoices",
+  },
   classic: {
     name: "Classic LAWFIC",
     tagline: "The previous lawfic.pro bill — ink, brass, gold crest",
-    bestFor: "Default for every client",
+    bestFor: "Previous lawfic.pro bill",
   },
   modern: {
     name: "Modern",
@@ -37,7 +42,7 @@ export const TEMPLATE_META: Record<
   },
 };
 
-export const DEFAULT_TEMPLATE: InvoiceTemplate = "classic";
+export const DEFAULT_TEMPLATE: InvoiceTemplate = "crest";
 
 export function asTemplate(value: unknown): InvoiceTemplate {
   return (INVOICE_TEMPLATES as readonly string[]).includes(value as string)

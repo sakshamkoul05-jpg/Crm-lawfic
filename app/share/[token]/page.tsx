@@ -61,7 +61,7 @@ export default async function SharedInvoicePage({
 
   const { data: inv } = await admin
     .from("invoices")
-    .select("*, customer:customers(id,name,brand,phone,email), lines:invoice_lines(id,service_id,description,govt_fee_paise,professional_fee_paise,sort_order)")
+    .select("*, customer:customers(id,name,brand,phone,email), lines:invoice_lines(*)")
     .eq("id", link.invoice_id)
     .maybeSingle();
   if (!inv || inv.status === "void") return unavailable("missing");

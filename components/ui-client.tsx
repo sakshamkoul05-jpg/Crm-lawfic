@@ -6,9 +6,9 @@ import type { ActionResult } from "@/lib/types";
 
 /** Glass modal shell. */
 export function Modal({
-  title, sub, onClose, children, wide,
+  title, sub, onClose, children, wide, xl,
 }: {
-  title: string; sub?: string; onClose: () => void; children: React.ReactNode; wide?: boolean;
+  title: string; sub?: string; onClose: () => void; children: React.ReactNode; wide?: boolean; xl?: boolean;
 }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -18,7 +18,7 @@ export function Modal({
   }, [onClose]);
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal-panel glass" style={{ maxWidth: wide ? 860 : 560 }} role="dialog" aria-modal="true" aria-label={title}>
+      <div className="modal-panel glass" style={{ maxWidth: xl ? 1320 : wide ? 860 : 560 }} role="dialog" aria-modal="true" aria-label={title}>
         <div className="flex items-start justify-between gap-4 mb-4">
           <div>
             <h2 className="text-[17px]">{title}</h2>

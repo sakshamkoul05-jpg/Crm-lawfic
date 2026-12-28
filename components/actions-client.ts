@@ -14,7 +14,7 @@ import { createCustomer, deleteCustomer, updateCustomer } from "@/lib/actions/cu
 import {
   createFolder, createInvoice, createShareLink, deleteFile, deleteFolder, deleteInvoice,
   listShareLinks, moveFile, moveFolder, renameFolder, reorderFolders, revokeShareLink,
-  setInvoiceTemplate, submitInvoice, updateInvoice, uploadFile,
+  getDefaultTerms, saveDefaultTerms, setInvoiceTemplate, submitInvoice, updateInvoice, uploadFile,
 } from "@/lib/actions/invoices";
 import type { InvoiceTemplate } from "@/lib/invoice-templates";
 import type { InvoiceShareLink } from "@/lib/types";
@@ -74,6 +74,10 @@ export const invoiceActions = {
   revokeShareLink: byId(revokeShareLink),
   reorderFolders: (orderedIds: string[]) =>
     (reorderFolders as unknown as (ids: string[]) => Promise<ActionResult>)(orderedIds),
+  getDefaultTerms: () =>
+    (getDefaultTerms as unknown as () => Promise<{ title: string | null; body: string | null }>)(),
+  saveDefaultTerms: (title: string, body: string) =>
+    (saveDefaultTerms as unknown as (t: string, b: string) => Promise<ActionResult>)(title, body),
   moveFolder: (id: string, parentId: string | null) =>
     (moveFolder as unknown as (i: string, p: string | null) => Promise<ActionResult>)(id, parentId),
 };

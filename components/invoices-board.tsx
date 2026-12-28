@@ -264,12 +264,12 @@ export function InvoicesBoard({
       {adding ? (
         <DocumentFormModal kind="invoice" title="Generate invoice" customers={customers} services={services} folders={folders}
           initial={{ customer_id: "", status: "draft", gst_rate_bp: 1800, notes: null, folder_id: view.kind === "folder" ? view.id : null }}
-          onClose={() => setAdding(false)} action={invoiceActions.create} />
+          onClose={() => setAdding(false)} action={invoiceActions.create} isAdmin={profile.role === "admin"} />
       ) : null}
       {editing ? (
         <DocumentFormModal kind="invoice" title={`Edit ${editing.number}`} docId={editing.id}
           customers={customers} services={services} folders={folders} initial={editing}
-          onClose={() => setEditing(null)} action={invoiceActions.update} />
+          onClose={() => setEditing(null)} action={invoiceActions.update} isAdmin={profile.role === "admin"} />
       ) : null}
 
       {newFolder ? (

@@ -8,13 +8,13 @@ import {
   canDelete,
   canEditRecord,
   canSubmitRecord,
-  computeTotals,
   isManagerOrAdmin,
 } from "../permissions";
 import {
   asTemplate, renumberWrites, shareExpiry, sortFolders, wouldCreateCycle,
   type InvoiceTemplate,
 } from "../invoice-templates";
+import { computeCrestTotals, type DiscountInput } from "../invoice-crest";
 import { SITE_URL } from "../supabase/config";
 import type { ActionResult, CrmFile, Folder, Invoice, InvoiceShareLink, LineItem } from "../types";
 import {
@@ -48,9 +48,57 @@ const invoiceSchema = z.object({
   amount_paid: moneyField,
   due_date: optDateField,
   notes: optText(4000),
-  template: z.enum(["classic", "modern", "minimal"]).optional().default("classic"),
+  template: z.enum(["crest", "classic", "modern", "minimal"]).optional().default("crest"),
   lines: z.string().optional(),
+  // Crest document fields (migration 0005)
+  doc_type: z.enum(["quotation", "invoice"]).optional().default("invoice"),
+  discount_mode: z.enum(["flat", "percent"]).optional().default("flat"),
+  discount_value: z.string().optional(),
+  contact_person: optText(200),
+  client_address: optText(1000),
+  display_number: optText(80),
+  doc_date: optDateField,
+  payment_percent: z.string().optional(),
+  payment_note: optText(1000),
+  renewal_text: optText(2000),
+  include_terms: z.string().optional(),
+  terms_title: optText(200),
+  terms_body: optText(20000),
 });
+
+/** Discount from the form: flat = rupees, percent = % (stored as bp). */
+function discountInput(d: { discount_mode: "flat" | "percent"; discount_value?: string }): DiscountInput | null {
+  const raw = Number(d.discount_value ?? 0);
+  if (!Number.isFinite(raw) || raw < 0) return null;
+  if (d.discount_mode === "percent") {
+    if (raw > 100) return null;
+    return { mode: "percent", value: Math.round(raw * 100) };
+  }
+  return { mode: "flat", value: Math.round(raw * 100) };
+}
+
+function paymentPercent(d: { payment_percent?: string }): number | null {
+  if (d.payment_percent === undefined || d.payment_percent === "") return 100;
+  const n = Number(d.payment_percent);
+  return Number.isFinite(n) && n >= 0 && n <= 100 ? Math.round(n) : null;
+}
+
+/** Crest columns added by migration 0005 — stripped pre-migration. */
+const CREST_COLUMNS = [
+  "doc_type", "discount_mode", "discount_value", "discount_amount_paise",
+  "contact_person", "client_address", "display_number", "doc_date",
+  "payment_percent", "payment_note", "renewal_text", "include_terms",
+  "terms_title", "terms_body", "template",
+] as const;
+
+function stripCrest<T extends Record<string, unknown>>(row: T): Record<string, unknown> {
+  const out = { ...row };
+  for (const k of CREST_COLUMNS) delete out[k];
+  return out;
+}
+
+const isMissingColumn = (msg: string) =>
+  /column|template|discount|doc_type|terms|renewal|payment_|contact_person|client_address|display_number|doc_date|include_terms/.test(msg);
 
 type InvoiceRow = Invoice & Record<string, unknown>;
 type FolderRow = Folder & Record<string, unknown>;
@@ -88,7 +136,17 @@ export async function createInvoice(formData: FormData): Promise<ActionResult> {
   if ("error" in linesResult) return fail(linesResult.error);
   const gstBp = gstRateBp(d);
   if (gstBp === null) return fail("gst_rate: must be between 0 and 100 percent");
-  const totals = computeTotals(linesResult.lines, gstBp);
+  const discount = discountInput(d);
+  if (!discount) return fail("discount: enter a valid flat amount or a percent up to 100");
+  const payPct = paymentPercent(d);
+  if (payPct === null) return fail("payment_percent: must be between 0 and 100");
+  const crest = computeCrestTotals(linesResult.lines, gstBp, discount);
+  const totals = {
+    govt_total_paise: crest.govt_total_paise,
+    professional_total_paise: crest.professional_total_paise,
+    gst_amount_paise: crest.gst_amount_paise,
+    total_paise: crest.total_paise,
+  };
   const privileged = isManagerOrAdmin(g.profile);
   const serviceError = await validateLineServices(g.supabase, linesResult.lines);
   if (serviceError) return fail(serviceError);
@@ -108,14 +166,28 @@ export async function createInvoice(formData: FormData): Promise<ActionResult> {
       due_date: d.due_date,
       notes: d.notes,
       template: d.template,
+      doc_type: d.doc_type,
+      discount_mode: crest.discount_mode,
+      discount_value: crest.discount_value,
+      discount_amount_paise: crest.discount_amount_paise,
+      contact_person: d.contact_person,
+      client_address: d.client_address,
+      display_number: d.display_number,
+      doc_date: d.doc_date,
+      payment_percent: payPct,
+      payment_note: d.payment_note,
+      renewal_text: d.renewal_text,
+      include_terms: d.include_terms !== "false",
+      terms_title: d.terms_title,
+      terms_body: d.terms_body,
   };
   let { data, error } = await g.supabase
     .from("invoices").insert(insertRow).select("id, number").single();
-  if (error && /template/.test(error.message)) {
-    // Migration 0004 not run yet — create without the template column.
-    const { template: _t, ...withoutTemplate } = insertRow;
+  if (error && isMissingColumn(error.message)) {
+    // Migrations 0004/0005 not run yet — create without crest columns.
+    // (Discount is already inside total_paise; the row detail needs 0005.)
     ({ data, error } = await g.supabase
-      .from("invoices").insert(withoutTemplate).select("id, number").single());
+      .from("invoices").insert(stripCrest(insertRow)).select("id, number").single());
   }
   if (error || !data) return fail(error?.message ?? "Could not create invoice.");
 
@@ -163,7 +235,7 @@ export async function updateInvoice(formData: FormData): Promise<ActionResult> {
   const privileged = isManagerOrAdmin(g.profile);
   if (d.status === "void" && !privileged) return fail("Only a manager or admin can void an invoice.");
 
-  let totalsPatch: Record<string, number> = {};
+  let totalsPatch: Record<string, unknown> = {};
   let newLines: LineItem[] | null = null;
   let totalPaise = existing.total_paise;
   if (d.lines) {
@@ -183,11 +255,24 @@ export async function updateInvoice(formData: FormData): Promise<ActionResult> {
           "(or a manager granted delete permission).",
       );
     }
-    const totals = computeTotals(newLines, gstBp);
-    totalPaise = totals.total_paise;
-    totalsPatch = { gst_rate_bp: gstBp, ...totals };
+    const discount = discountInput(d);
+    if (!discount) return fail("discount: enter a valid flat amount or a percent up to 100");
+    const crest = computeCrestTotals(newLines, gstBp, discount);
+    totalPaise = crest.total_paise;
+    totalsPatch = {
+      gst_rate_bp: gstBp,
+      govt_total_paise: crest.govt_total_paise,
+      professional_total_paise: crest.professional_total_paise,
+      gst_amount_paise: crest.gst_amount_paise,
+      total_paise: crest.total_paise,
+      discount_mode: crest.discount_mode,
+      discount_value: crest.discount_value,
+      discount_amount_paise: crest.discount_amount_paise,
+    };
   }
   const amountPaid = Math.min(d.amount_paid, totalPaise);
+  const payPct = paymentPercent(d);
+  if (payPct === null) return fail("payment_percent: must be between 0 and 100");
 
   const updateRow: Record<string, unknown> = {
       customer_id: d.customer_id,
@@ -198,12 +283,22 @@ export async function updateInvoice(formData: FormData): Promise<ActionResult> {
       due_date: d.due_date,
       notes: d.notes,
       template: d.template,
+      doc_type: d.doc_type,
+      contact_person: d.contact_person,
+      client_address: d.client_address,
+      display_number: d.display_number,
+      doc_date: d.doc_date,
+      payment_percent: payPct,
+      payment_note: d.payment_note,
+      renewal_text: d.renewal_text,
+      include_terms: d.include_terms !== "false",
+      terms_title: d.terms_title,
+      terms_body: d.terms_body,
       ...totalsPatch,
   };
   let { error } = await g.supabase.from("invoices").update(updateRow).eq("id", raw.id);
-  if (error && /template/.test(error.message)) {
-    const { template: _t, ...withoutTemplate } = updateRow;
-    ({ error } = await g.supabase.from("invoices").update(withoutTemplate).eq("id", raw.id));
+  if (error && isMissingColumn(error.message)) {
+    ({ error } = await g.supabase.from("invoices").update(stripCrest(updateRow)).eq("id", raw.id));
   }
   if (error) return fail(error.message);
 
@@ -668,6 +763,42 @@ export async function moveFolder(id: string, parentId: string | null): Promise<A
   });
   revalidateInvoices();
   return ok(id);
+}
+
+/** Admin-editable default Terms & Conditions (app_settings, migration 0005). */
+export async function getDefaultTerms(): Promise<{ title: string | null; body: string | null }> {
+  const g = await guard("invoices");
+  if (!g.ok) return { title: null, body: null };
+  const { data, error } = await g.supabase
+    .from("app_settings").select("key, value")
+    .in("key", ["default_terms_title", "default_terms_body"]);
+  if (error || !data) return { title: null, body: null };
+  const map = new Map(data.map((r) => [r.key as string, r.value as string]));
+  return { title: map.get("default_terms_title") ?? null, body: map.get("default_terms_body") ?? null };
+}
+
+export async function saveDefaultTerms(title: string, body: string): Promise<ActionResult> {
+  const g = await guard("invoices");
+  if (!g.ok) return fail(g.error);
+  if (g.profile.role !== "admin") return fail("Only an admin can change the default Terms & Conditions.");
+  const parsed = z.object({
+    title: z.string().trim().min(1).max(200),
+    body: z.string().trim().min(1).max(20000),
+  }).safeParse({ title, body });
+  if (!parsed.success) return fail(zodError(parsed.error));
+  const rows = [
+    { key: "default_terms_title", value: parsed.data.title, updated_by: g.profile.id, updated_at: new Date().toISOString() },
+    { key: "default_terms_body", value: parsed.data.body, updated_by: g.profile.id, updated_at: new Date().toISOString() },
+  ];
+  const { error } = await g.supabase.from("app_settings").upsert(rows, { onConflict: "key" });
+  if (error) {
+    return fail(/app_settings|relation/.test(error.message)
+      ? "This needs migration 0005 (supabase/migrations/0005_crest_discount_terms.sql) — run it in the Supabase SQL editor, then retry."
+      : error.message);
+  }
+  await writeAudit(g.supabase, g.profile.id, "settings.default_terms", "app_settings", null, {});
+  revalidateInvoices();
+  return ok();
 }
 
 export type { InvoiceTemplate };

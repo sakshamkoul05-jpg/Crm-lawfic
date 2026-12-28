@@ -113,6 +113,10 @@ export interface LineItem {
   description: string;
   govt_fee_paise: number;
   professional_fee_paise: number;
+  /** Crest template (migration 0005); absent before it runs. */
+  qty?: number;
+  deliverables?: string | null;
+  sort_order?: number;
 }
 
 export interface Quotation {
@@ -156,12 +160,27 @@ export interface Invoice {
   amount_paid_paise: number;
   due_date: string | null;
   notes: string | null;
-  /** Invoice template (migration 0004); absent before it runs. */
-  template?: "classic" | "modern" | "minimal";
+  /** Invoice template (migration 0004/0005); absent before it runs. */
+  template?: "crest" | "classic" | "modern" | "minimal";
+  /** Crest document fields (migration 0005); absent before it runs. */
+  doc_type?: "quotation" | "invoice";
+  discount_mode?: "flat" | "percent";
+  discount_value?: number;
+  discount_amount_paise?: number;
+  contact_person?: string | null;
+  client_address?: string | null;
+  display_number?: string | null;
+  doc_date?: string | null;
+  payment_percent?: number;
+  payment_note?: string | null;
+  renewal_text?: string | null;
+  include_terms?: boolean;
+  terms_title?: string | null;
+  terms_body?: string | null;
   created_at: string;
   updated_at: string;
   lines?: LineItem[];
-  customer?: Pick<Customer, "id" | "name" | "brand"> | null;
+  customer?: Pick<Customer, "id" | "name" | "brand"> & Partial<Pick<Customer, "phone" | "email">> | null;
 }
 
 export interface Folder {
@@ -178,7 +197,7 @@ export interface Folder {
 export interface InvoiceShareLink {
   id: string;
   invoice_id: string;
-  template: "classic" | "modern" | "minimal";
+  template: "crest" | "classic" | "modern" | "minimal";
   created_by: string;
   expires_at: string;
   revoked_at: string | null;

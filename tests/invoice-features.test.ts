@@ -12,11 +12,11 @@ const {
 
 const DAY = 24 * 60 * 60 * 1000;
 
-test("asTemplate falls back to classic", () => {
+test("asTemplate falls back to crest", () => {
   assert.equal(asTemplate("modern"), "modern");
   assert.equal(asTemplate("minimal"), "minimal");
-  assert.equal(asTemplate("bogus"), "classic");
-  assert.equal(asTemplate(undefined), "classic");
+  assert.equal(asTemplate("bogus"), "crest");
+  assert.equal(asTemplate(undefined), "crest");
 });
 
 test("share expiry: 30 days after due date, capped at 120, floored at 7", () => {

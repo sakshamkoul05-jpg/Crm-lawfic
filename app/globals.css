@@ -254,4 +254,11 @@ kbd {
     print-color-adjust: exact; -webkit-print-color-adjust: exact;
     break-inside: avoid;
   }
+  /* LAWFIC Crest: full-bleed A4 pages, page 2 = Terms & Conditions */
+  .crest-doc { gap: 0 !important; }
+  .crest-page {
+    border: 1.5px solid #b8912f !important; border-radius: 0 !important;
+    min-height: 257mm !important; break-inside: avoid; break-after: page;
+  }
+  .crest-page:last-child { break-after: auto; }
 }

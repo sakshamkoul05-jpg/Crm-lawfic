@@ -117,7 +117,7 @@ before(async () => {
   `);
 
   // --- Real migrations ------------------------------------------------------
-  for (const file of ["0001_schema.sql", "0002_rls.sql", "0003_storage_and_seed.sql", "0004_invoice_templates_share_folders.sql"]) {
+  for (const file of ["0001_schema.sql", "0002_rls.sql", "0003_storage_and_seed.sql", "0004_invoice_templates_share_folders.sql", "0005_crest_discount_terms.sql"]) {
     let sql = readFileSync(join(migrationsDir, file), "utf8");
     if (file === "0001_schema.sql") {
       const stripped = sql.replace(/create extension if not exists pgcrypto;/, "-- pgcrypto: not bundled in pglite, stripped for tests");
@@ -791,7 +791,7 @@ test("0004: folder sort_order backfilled, cycle move rejected by trigger", async
   const [f] = await rows(`select sort_order from public.folders where id = $1`, [FOLDER1]);
   assert.equal(typeof f.sort_order, "number");
   const [inv] = await rows(`select template from public.invoices where id = $1`, [INV1]);
-  assert.equal(inv.template, "classic", "existing invoices default to Classic LAWFIC");
+  assert.equal(inv.template, "crest", "new invoices default to LAWFIC Crest (0005)");
 
   // Child folder under FOLDER1, then try to move FOLDER1 inside its child.
   const CHILD = "f0000000-0000-4000-8000-000000000099";
@@ -817,4 +817,52 @@ test("0004: folder sort_order backfilled, cycle move rejected by trigger", async
       0, "staff cannot reorder another staff member's folder",
     );
   });
+});
+
+test("0005: crest columns, discount fields, app_settings admin-only write", async () => {
+  // Seeded default terms readable by staff, writable only by admin.
+  await asUser(STAFF1, async () => {
+    const seeded = await rows(`select key from public.app_settings order by key`);
+    assert.deepEqual(seeded.map((r) => r.key), ["default_terms_body", "default_terms_title"]);
+    assert.equal(
+      await affected(`update public.app_settings set value = 'hacked' where key = 'default_terms_title'`),
+      0, "staff cannot change default terms",
+    );
+    await assert.rejects(
+      db.query(`insert into public.app_settings (key, value) values ('x', 'y')`),
+      /row-level security|permission/i, "staff cannot insert settings",
+    );
+    await assert.rejects(
+      db.query(`delete from public.app_settings where key = 'default_terms_title'`),
+      /permission/i, "no delete verb on settings",
+    );
+    // Own invoice: crest + discount + terms columns writable.
+    assert.equal(
+      await affected(
+        `update public.invoices set template = 'crest', doc_type = 'quotation',
+           discount_mode = 'flat', discount_value = 400000, discount_amount_paise = 400000,
+           include_terms = true, terms_title = 'Terms & Conditions'
+         where id = $1`, [INV1]),
+      1, "staff can set crest/discount/terms on own invoice",
+    );
+  });
+  await asUser(STAFF2, async () => {
+    assert.equal(
+      await affected(`update public.invoices set discount_amount_paise = 1 where id = $1`, [INV1]),
+      0, "staff cannot touch another staff member's discount",
+    );
+  });
+  await asUser(ADMIN, async () => {
+    assert.equal(
+      await affected(`update public.app_settings set value = 'Terms & Conditions' where key = 'default_terms_title'`),
+      1, "admin can edit default terms",
+    );
+  });
+  // Anon sees nothing.
+  await db.exec(`set role anon;`);
+  try {
+    await assert.rejects(db.query(`select key from public.app_settings`), /permission/i);
+  } finally {
+    await db.exec(`reset role;`);
+  }
 });

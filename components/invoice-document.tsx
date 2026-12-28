@@ -2,6 +2,7 @@ import Image from "next/image";
 import { fmtDate, titleCase } from "@/components/format";
 import { paymentSplit } from "@/lib/permissions";
 import { LAWFIC, type InvoiceTemplate } from "@/lib/invoice-templates";
+import { CrestDocument } from "./crest-document";
 import { inr, type Customer, type Invoice } from "@/lib/types";
 
 /**
@@ -88,6 +89,10 @@ function Totals({ inv, palette }: { inv: Invoice; palette: { muted: string; stro
     <dl style={{ margin: 0 }}>
       {row("Government fees", inr(inv.govt_total_paise), { note: "at cost" })}
       {row("Professional fees", inr(inv.professional_total_paise))}
+      {(inv.discount_amount_paise ?? 0) > 0
+        ? row(inv.discount_mode === "percent" && inv.discount_value ? `Discount (${inv.discount_value / 100}%)` : "Discount",
+            `− ${inr(inv.discount_amount_paise ?? 0)}`, { color: "#8a5a12" })
+        : null}
       {row(`GST @ ${inv.gst_rate_bp / 100}%`, inr(inv.gst_amount_paise), { note: "on professional fee only" })}
       {row("Total", inr(inv.total_paise), { strong: true })}
       {inv.amount_paid_paise > 0 ? row("Paid", inr(inv.amount_paid_paise), { color: "#2e7d4f" }) : null}
@@ -126,6 +131,10 @@ export function InvoiceDocument({
   const balance = Math.max(inv.total_paise - inv.amount_paid_paise, 0);
   const billedName = customer?.name ?? inv.customer?.name ?? "Customer";
   const contact = [customer?.phone, customer?.email].filter(Boolean).join(" · ");
+
+  if (template === "crest") {
+    return <CrestDocument inv={inv} customer={customer} />;
+  }
 
   if (template === "classic") {
     // Previous-domain look: ink band, bone type, brass labels.
