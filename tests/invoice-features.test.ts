@@ -13,15 +13,20 @@ const {
 
 const DAY = 24 * 60 * 60 * 1000;
 
-test("asTemplate falls back to crest", () => {
-  assert.equal(asTemplate("modern"), "modern");
-  assert.equal(asTemplate("minimal"), "minimal");
+test("asTemplate falls back to crest (incl. removed legacy templates)", () => {
+  assert.equal(asTemplate("crest"), "crest");
+  assert.equal(asTemplate("minimal-crest"), "minimal-crest");
+  // Removed 28 Dec 2026 — old invoices/share links render as Crest.
+  for (const legacy of ["classic", "modern", "minimal"]) {
+    assert.equal(asTemplate(legacy), "crest", `${legacy} falls back to crest`);
+  }
   assert.equal(asTemplate("bogus"), "crest");
   assert.equal(asTemplate(undefined), "crest");
 });
 
-test("template registry: 10 templates, 7 premium crest-family, meta complete", () => {
-  assert.equal(INVOICE_TEMPLATES.length, 10);
+test("template registry: 7 templates, all premium crest-family, meta complete", () => {
+  assert.equal(INVOICE_TEMPLATES.length, 7);
+  assert.deepEqual([...INVOICE_TEMPLATES], [...PREMIUM_TEMPLATES]);
   assert.deepEqual([...PREMIUM_TEMPLATES], [
     "crest", "royal-ink", "ivory-arch", "emerald-seal", "minimal-crest",
     "sapphire-court", "champagne-monogram",
@@ -35,7 +40,7 @@ test("template registry: 10 templates, 7 premium crest-family, meta complete", (
   for (const t of ["classic", "modern", "minimal", "bogus"]) {
     assert.equal(isPremiumTemplate(t), false);
   }
-  assert.equal(new Set(INVOICE_TEMPLATES).size, 10, "no duplicate template ids");
+  assert.equal(new Set(INVOICE_TEMPLATES).size, 7, "no duplicate template ids");
 });
 
 test("share expiry: 30 days after due date, capped at 120, floored at 7", () => {

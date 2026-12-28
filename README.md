@@ -44,9 +44,13 @@ Supabase dashboard → SQL Editor → run in order:
    detail/terms persistence need it)
 6. `supabase/migrations/0006_premium_templates.sql`
    (six premium templates — Royal Ink, Ivory Arch, Emerald Seal,
-   Minimal Crest, Sapphire Court, Champagne Monogram — 10 total, each
+   Minimal Crest, Sapphire Court, Champagne Monogram — each
    premium design with crest watermark + editable T&C page 2; previews
    work before it runs, saving a new template choice needs it)
+7. `supabase/migrations/0007_remove_legacy_templates.sql`
+   (removes Classic / Modern / Minimal — 7 templates remain, Crest default;
+   old invoices/share links on a removed template migrate to Crest, and the
+   app renders them as Crest even before this runs)
    (invoice templates, secure expiring share links, folder ordering;
    the app degrades gracefully until this runs, but share links and
    persisted folder order need it)

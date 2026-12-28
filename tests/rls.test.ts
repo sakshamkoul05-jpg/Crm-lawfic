@@ -1,7 +1,7 @@
 /**
  * RLS tests for the LAWFIC CRM database layer.
  *
- * Runs the real migrations (supabase/migrations/0001–0006) against an
+ * Runs the real migrations (supabase/migrations/0001–0007) against an
  * in-process Postgres (pglite) with minimal Supabase stubs:
  *   - auth.users table + auth.uid() reading the request.jwt.claim.sub setting
  *     (exactly how Supabase exposes the JWT subject to policies)
@@ -117,7 +117,7 @@ before(async () => {
   `);
 
   // --- Real migrations ------------------------------------------------------
-  for (const file of ["0001_schema.sql", "0002_rls.sql", "0003_storage_and_seed.sql", "0004_invoice_templates_share_folders.sql", "0005_crest_discount_terms.sql", "0006_premium_templates.sql"]) {
+  for (const file of ["0001_schema.sql", "0002_rls.sql", "0003_storage_and_seed.sql", "0004_invoice_templates_share_folders.sql", "0005_crest_discount_terms.sql", "0006_premium_templates.sql", "0007_remove_legacy_templates.sql"]) {
     let sql = readFileSync(join(migrationsDir, file), "utf8");
     if (file === "0001_schema.sql") {
       const stripped = sql.replace(/create extension if not exists pgcrypto;/, "-- pgcrypto: not bundled in pglite, stripped for tests");
@@ -888,6 +888,29 @@ test("0006: all six premium templates accepted, bogus rejected, RLS unchanged", 
     assert.equal(
       await affected(`update public.invoices set template = 'royal-ink' where id = $1`, [INV1]),
       0, "staff cannot restyle another staff member's invoice",
+    );
+  });
+});
+
+test("0007: legacy classic/modern/minimal migrated to crest and rejected after", async () => {
+  // Simulate a pre-0007 row: drop the constraint, store a legacy value,
+  // then re-run the real 0007 migration and check the row became crest.
+  await db.exec(`alter table public.invoices drop constraint if exists invoices_template_check;`);
+  await db.exec(`update public.invoices set template = 'classic' where id = '${INV1}';`);
+  const sql = readFileSync(join(migrationsDir, "0007_remove_legacy_templates.sql"), "utf8");
+  await db.exec(sql);
+  const [inv] = await rows(`select template from public.invoices where id = $1`, [INV1]);
+  assert.equal(inv.template, "crest", "legacy classic invoice migrated to crest");
+  await asUser(STAFF1, async () => {
+    for (const legacy of ["classic", "modern", "minimal"]) {
+      await assert.rejects(
+        db.query(`update public.invoices set template = $1 where id = $2`, [legacy, INV1]),
+        /check|constraint/i, `removed template ${legacy} rejected`,
+      );
+    }
+    assert.equal(
+      await affected(`update public.invoices set template = 'minimal-crest' where id = $1`, [INV1]),
+      1, "Minimal Crest stays",
     );
   });
 });

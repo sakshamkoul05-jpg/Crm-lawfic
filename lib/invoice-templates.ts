@@ -15,7 +15,7 @@
 
 export const INVOICE_TEMPLATES = [
   "crest", "royal-ink", "ivory-arch", "emerald-seal", "minimal-crest",
-  "sapphire-court", "champagne-monogram", "classic", "modern", "minimal",
+  "sapphire-court", "champagne-monogram",
 ] as const;
 export type InvoiceTemplate = (typeof INVOICE_TEMPLATES)[number];
 
@@ -58,21 +58,6 @@ export const TEMPLATE_META: Record<
     tagline: "Champagne editorial layout, oversized LAWFIC monogram",
     bestFor: "Brand-led proposals",
   },
-  classic: {
-    name: "Classic LAWFIC",
-    tagline: "The previous lawfic.pro bill — ink, brass, gold crest",
-    bestFor: "Previous lawfic.pro bill",
-  },
-  modern: {
-    name: "Modern",
-    tagline: "Glass-era bone & brass, amount due up front",
-    bestFor: "WhatsApp / screen sharing",
-  },
-  minimal: {
-    name: "Minimal",
-    tagline: "Clean monochrome, maximum whitespace",
-    bestFor: "Corporate / print & file",
-  },
 };
 
 export const DEFAULT_TEMPLATE: InvoiceTemplate = "crest";
@@ -88,6 +73,9 @@ export function isPremiumTemplate(t: string): t is PremiumTemplate {
   return (PREMIUM_TEMPLATES as readonly string[]).includes(t);
 }
 
+/** Unknown values — including the removed legacy classic/modern/minimal
+ *  templates still stored on old invoices/share links — fall back to Crest,
+ *  so old documents render with no crash and no data loss. */
 export function asTemplate(value: unknown): InvoiceTemplate {
   return (INVOICE_TEMPLATES as readonly string[]).includes(value as string)
     ? (value as InvoiceTemplate)
