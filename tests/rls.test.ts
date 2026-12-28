@@ -1,7 +1,7 @@
 /**
  * RLS tests for the LAWFIC CRM database layer.
  *
- * Runs the real migrations (supabase/migrations/0001–0004) against an
+ * Runs the real migrations (supabase/migrations/0001–0006) against an
  * in-process Postgres (pglite) with minimal Supabase stubs:
  *   - auth.users table + auth.uid() reading the request.jwt.claim.sub setting
  *     (exactly how Supabase exposes the JWT subject to policies)
@@ -117,7 +117,7 @@ before(async () => {
   `);
 
   // --- Real migrations ------------------------------------------------------
-  for (const file of ["0001_schema.sql", "0002_rls.sql", "0003_storage_and_seed.sql", "0004_invoice_templates_share_folders.sql", "0005_crest_discount_terms.sql"]) {
+  for (const file of ["0001_schema.sql", "0002_rls.sql", "0003_storage_and_seed.sql", "0004_invoice_templates_share_folders.sql", "0005_crest_discount_terms.sql", "0006_premium_templates.sql"]) {
     let sql = readFileSync(join(migrationsDir, file), "utf8");
     if (file === "0001_schema.sql") {
       const stripped = sql.replace(/create extension if not exists pgcrypto;/, "-- pgcrypto: not bundled in pglite, stripped for tests");
@@ -865,4 +865,29 @@ test("0005: crest columns, discount fields, app_settings admin-only write", asyn
   } finally {
     await db.exec(`reset role;`);
   }
+});
+
+test("0006: all six premium templates accepted, bogus rejected, RLS unchanged", async () => {
+  const premium = [
+    "royal-ink", "ivory-arch", "emerald-seal", "minimal-crest",
+    "sapphire-court", "champagne-monogram",
+  ];
+  await asUser(STAFF1, async () => {
+    for (const t of premium) {
+      assert.equal(
+        await affected(`update public.invoices set template = $1 where id = $2`, [t, INV1]),
+        1, `staff can set ${t} on own invoice`,
+      );
+    }
+    await assert.rejects(
+      db.query(`update public.invoices set template = 'bogus' where id = $1`, [INV1]),
+      /check|constraint/i, "unknown template rejected by check constraint",
+    );
+  });
+  await asUser(STAFF2, async () => {
+    assert.equal(
+      await affected(`update public.invoices set template = 'royal-ink' where id = $1`, [INV1]),
+      0, "staff cannot restyle another staff member's invoice",
+    );
+  });
 });

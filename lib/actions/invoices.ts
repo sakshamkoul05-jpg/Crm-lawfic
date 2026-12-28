@@ -48,7 +48,7 @@ const invoiceSchema = z.object({
   amount_paid: moneyField,
   due_date: optDateField,
   notes: optText(4000),
-  template: z.enum(["crest", "classic", "modern", "minimal"]).optional().default("crest"),
+  template: z.enum(["crest", "royal-ink", "ivory-arch", "emerald-seal", "minimal-crest", "sapphire-court", "champagne-monogram", "classic", "modern", "minimal"]).optional().default("crest"),
   lines: z.string().optional(),
   // Crest document fields (migration 0005)
   doc_type: z.enum(["quotation", "invoice"]).optional().default("invoice"),
@@ -98,7 +98,7 @@ function stripCrest<T extends Record<string, unknown>>(row: T): Record<string, u
 }
 
 const isMissingColumn = (msg: string) =>
-  /column|template|discount|doc_type|terms|renewal|payment_|contact_person|client_address|display_number|doc_date|include_terms/.test(msg);
+  /column|template|discount|doc_type|terms|renewal|payment_|contact_person|client_address|display_number|doc_date|include_terms|check constraint|violates check/.test(msg);
 
 type InvoiceRow = Invoice & Record<string, unknown>;
 type FolderRow = Folder & Record<string, unknown>;
@@ -590,7 +590,7 @@ export async function uploadFile(formData: FormData): Promise<ActionResult> {
 // ------------------------------------------- templates / share / ordering
 
 const MIGRATION_HINT =
-  "This needs migration 0004 (supabase/migrations/0004_invoice_templates_share_folders.sql) — run it in the Supabase SQL editor, then retry.";
+  "This needs migrations 0004–0006 (supabase/migrations/) — run them in order in the Supabase SQL editor, then retry. Preview still works; the new template choice saves after 0006.";
 
 function ownsInvoice(profile: { id: string; role: string }, inv: InvoiceRow): boolean {
   return isManagerOrAdmin(profile as Parameters<typeof isManagerOrAdmin>[0]) || inv.created_by === profile.id || inv.assigned_to === profile.id;

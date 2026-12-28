@@ -1,8 +1,8 @@
 import Image from "next/image";
 import { fmtDate, titleCase } from "@/components/format";
 import { paymentSplit } from "@/lib/permissions";
-import { LAWFIC, type InvoiceTemplate } from "@/lib/invoice-templates";
-import { CrestDocument } from "./crest-document";
+import { LAWFIC, isPremiumTemplate, type InvoiceTemplate } from "@/lib/invoice-templates";
+import { PremiumDocument } from "./crest-document";
 import { inr, type Customer, type Invoice } from "@/lib/types";
 
 /**
@@ -132,8 +132,8 @@ export function InvoiceDocument({
   const billedName = customer?.name ?? inv.customer?.name ?? "Customer";
   const contact = [customer?.phone, customer?.email].filter(Boolean).join(" · ");
 
-  if (template === "crest") {
-    return <CrestDocument inv={inv} customer={customer} />;
+  if (isPremiumTemplate(template)) {
+    return <PremiumDocument inv={inv} customer={customer} template={template} />;
   }
 
   if (template === "classic") {
@@ -278,20 +278,31 @@ export function InvoiceDocument({
   );
 }
 
-/** Sample document for gallery previews when no real invoice exists yet. */
+/** Sample document for gallery previews when no real invoice exists yet.
+ *  Uses Saksham's approved Savitri sample: ₹7,000 − ₹4,000 discount = ₹3,000. */
 export function sampleInvoice(template: InvoiceTemplate): Invoice {
   return {
-    id: "sample", number: "LF/INV/2027/1001", customer_id: "sample", quotation_id: null,
+    id: "sample", number: "LAW/DEL/QUT/DEC26_9867", customer_id: "sample", quotation_id: null,
     folder_id: null, created_by: "sample", assigned_to: null, status: "issued",
     approval_status: "approved", approval_comment: null,
-    govt_total_paise: 20000, professional_total_paise: 149900, gst_rate_bp: 1800,
-    gst_amount_paise: 26982, total_paise: 196882, amount_paid_paise: 98441,
-    due_date: "2027-01-15", notes: null, template,
-    created_at: "2027-01-01T00:00:00Z", updated_at: "2027-01-01T00:00:00Z",
+    govt_total_paise: 0, professional_total_paise: 700000, gst_rate_bp: 0,
+    gst_amount_paise: 0, total_paise: 300000, amount_paid_paise: 0,
+    due_date: null, notes: null, template,
+    doc_type: "quotation", discount_mode: "flat", discount_value: 400000,
+    discount_amount_paise: 400000, contact_person: "Mr. Nausad Ali",
+    client_address: "17, Savitri Nagar, Malviya Nagar, New Delhi-110017",
+    display_number: "LAW/DEL/QUT/DEC26_9867", doc_date: "2026-12-26",
+    payment_percent: 100, payment_note: "On confirmation of the project. Starting for one month.",
+    renewal_text: "After the first month, GMB profile SEO and management will be charged at a flat \u20B91,500 per month (excluding GST). The due date for each subsequent bill will be the 21st of every month.",
+    include_terms: true, terms_title: null, terms_body: null,
+    created_at: "2026-12-26T00:00:00Z", updated_at: "2026-12-26T00:00:00Z",
     lines: [
-      { description: "GST registration", govt_fee_paise: 0, professional_fee_paise: 149900 },
-      { description: "Government / centre fee", govt_fee_paise: 20000, professional_fee_paise: 0 },
+      {
+        description: "SEO & Google Business Profile", govt_fee_paise: 0,
+        professional_fee_paise: 700000, qty: 1,
+        deliverables: "Keyword research\nOn-page Local SEO\nGoogle Business Profile setup\nWeekly blog posts\nSearch Console setup\nMonthly report\nJustDial profile\nSulekha profile",
+      },
     ],
-    customer: { id: "sample", name: "Acme Traders", brand: null },
+    customer: { id: "sample", name: "Savitri Electricals", brand: null },
   } as Invoice;
 }

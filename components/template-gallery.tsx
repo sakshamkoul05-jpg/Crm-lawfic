@@ -6,6 +6,8 @@ import {
 } from "@/lib/invoice-templates";
 import type { Customer, Invoice } from "@/lib/types";
 import { InvoiceDocument, sampleInvoice } from "./invoice-document";
+import { CrestLoader, GoldProgressBar, PageFlipPreview } from "./invoice-micro";
+import { isPremiumTemplate } from "@/lib/invoice-templates";
 
 /**
  * Zoho-style template gallery: real scaled previews of the actual document
@@ -23,20 +25,23 @@ export function TemplateGallery({
   compact?: boolean;
 }) {
   const [preview, setPreview] = useState<InvoiceTemplate>(value);
+  const [switching, setSwitching] = useState(false);
   const docFor = (t: InvoiceTemplate) => invoice ?? sampleInvoice(t);
-  const custFor = customer ?? { name: "Acme Traders", brand: null, phone: null, email: null };
+  const custFor = customer ?? { name: "Savitri Electricals", brand: null, phone: "9625831090", email: "naushadshaikh71429@gmail.com" };
 
   return (
     <div>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" role="radiogroup" aria-label="Invoice template">
+      <GoldProgressBar signal={preview} />
+      <CrestLoader active={switching} label={`Applying ${TEMPLATE_META[preview].name}…`} />
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5" role="radiogroup" aria-label="Invoice template">
         {INVOICE_TEMPLATES.map((t) => {
           const selected = value === t;
           return (
             <button
               key={t} type="button" role="radio" aria-checked={selected}
-              onClick={() => { onChange(t); setPreview(t); }}
+              onClick={() => { setPreview(t); setSwitching(true); onChange(t); setTimeout(() => setSwitching(false), 650); }}
               onMouseEnter={() => setPreview(t)}
-              className="card text-left overflow-hidden"
+              className="card template-card text-left overflow-hidden"
               style={{
                 padding: 0, cursor: "pointer",
                 outline: selected ? "2px solid var(--brass)" : "1px solid transparent",
@@ -70,7 +75,9 @@ export function TemplateGallery({
             Preview — {TEMPLATE_META[preview].name}{invoice ? "" : " (sample data)"}
           </p>
           <div style={{ maxHeight: 460, overflowY: "auto", borderRadius: 14 }} className="scroll-thin">
-            <InvoiceDocument inv={docFor(preview)} customer={custFor} template={preview} />
+            <PageFlipPreview hasTerms={isPremiumTemplate(preview)} signal={preview}>
+              <InvoiceDocument inv={docFor(preview)} customer={custFor} template={preview} />
+            </PageFlipPreview>
           </div>
         </div>
       ) : null}

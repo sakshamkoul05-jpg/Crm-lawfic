@@ -9,6 +9,7 @@ import type { Invoice, InvoiceShareLink } from "@/lib/types";
 import { invoiceActions } from "./actions-client";
 import { fmtDate } from "./format";
 import { Modal } from "./ui-client";
+import { CrestLoader } from "./invoice-micro";
 
 /**
  * Stripe-grade share sheet: one secure hosted link (random token, expiry,
@@ -77,7 +78,9 @@ export function ShareSheet({
 
   const btn = "btn btn-ghost justify-start w-full";
   return (
-    <Modal title={`Share ${invoice.number}`} sub="Secure link the client opens without login — expires automatically, revoke anytime." onClose={onClose}>
+    <>
+      <CrestLoader active={pending} label="Creating secure share link…" />
+      <Modal title={`Share ${invoice.number}`} sub="Secure link the client opens without login — expires automatically, revoke anytime." onClose={onClose}>
       {error ? <p className="field-error mb-3">{error}</p> : null}
 
       <div className="card px-4 py-3.5 mb-3" style={{ background: "rgba(255,253,248,.7)" }}>
@@ -144,5 +147,6 @@ export function ShareSheet({
         ) : null}
       </div>
     </Modal>
+    </>
   );
 }

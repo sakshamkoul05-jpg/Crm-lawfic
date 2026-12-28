@@ -9,6 +9,8 @@ import { invoiceActions } from "./actions-client";
 import { InvoiceDocument } from "./invoice-document";
 import { ShareSheet } from "./share-sheet";
 import { TemplateGallery } from "./template-gallery";
+import { CrestLoader, PageFlipPreview } from "./invoice-micro";
+import { isPremiumTemplate } from "@/lib/invoice-templates";
 
 /**
  * Print view chrome: template gallery switcher (persists the choice),
@@ -25,7 +27,7 @@ export function InvoicePrintTools({
   const [template, setTemplate] = useState<InvoiceTemplate>(initialTemplate);
   const [sharing, setSharing] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-  const [, start] = useTransition();
+  const [pending, start] = useTransition();
   const customerName = customer?.name ?? invoice.customer?.name ?? "Customer";
 
   const choose = (t: InvoiceTemplate) => {
@@ -33,7 +35,7 @@ export function InvoicePrintTools({
     setNote(null);
     start(async () => {
       const r = await invoiceActions.setTemplate(invoice.id, t);
-      if (!r.ok) setNote(`Previewing ${t} — saving it needs migration 0004.`);
+      if (!r.ok) setNote(`Previewing ${t} — saving this choice needs migration 0006 (run 0004–0006 in order).`);
       else router.refresh();
     });
   };
@@ -63,7 +65,10 @@ export function InvoicePrintTools({
         {note ? <p className="faint text-[12px] mt-2">{note}</p> : null}
       </section>
 
-      <InvoiceDocument inv={invoice} customer={customer} template={template} />
+      <CrestLoader active={pending} label="Applying template…" />
+      <PageFlipPreview hasTerms={isPremiumTemplate(template) && invoice.include_terms !== false} signal={template}>
+        <InvoiceDocument inv={invoice} customer={customer} template={template} />
+      </PageFlipPreview>
 
       {sharing ? (
         <ShareSheet

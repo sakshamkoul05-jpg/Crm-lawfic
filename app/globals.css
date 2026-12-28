@@ -224,6 +224,29 @@ kbd {
 .scroll-thin::-webkit-scrollbar { width: 6px; height: 6px; }
 .scroll-thin::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 3px; }
 
+
+/* ---------- invoice microinteractions ---------- */
+.gold-progress { position: relative; height: 3px; border-radius: 3px; overflow: hidden; background: rgba(184,145,47,.16); margin-bottom: 10px; }
+.gold-progress span { position: absolute; inset: 0; transform-origin: left; background: linear-gradient(90deg,#8a6a1d,#d9bd7a,#b8912f); animation: gold-sweep .9s cubic-bezier(.2,.8,.25,1) both; }
+@keyframes gold-sweep { 0% { transform: scaleX(0); opacity: 1; } 70% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(1); opacity: 0; } }
+.crest-loader { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; background: rgba(18,15,10,.38); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); animation: fade .16s ease; }
+.crest-loader-card { background: rgba(255,253,246,.94); border: 1px solid rgba(184,145,47,.45); border-radius: 18px; padding: 22px 30px; text-align: center; box-shadow: 0 24px 64px rgba(10,8,4,.3); animation: rise .22s cubic-bezier(.2,.9,.3,1.2); }
+.page-flip { animation: page-flip .45s cubic-bezier(.25,.8,.3,1) both; transform-origin: left center; }
+@keyframes page-flip { from { opacity: 0; transform: perspective(1400px) rotateY(-7deg) translateX(14px); } to { opacity: 1; transform: none; } }
+.preview-page-1 .crest-doc > .crest-page:nth-child(2) { display: none; }
+.preview-page-2 .crest-doc > .crest-page:nth-child(1) { display: none; }
+.discount-pulse { animation: discount-pulse 1.1s ease both; }
+@keyframes discount-pulse { 0% { background: rgba(201,162,75,.34); } 100% { background: transparent; } }
+.lawfic-seal { animation: seal-spin 26s linear infinite; }
+@keyframes seal-spin { to { transform: rotate(360deg); } }
+.template-card { transition: transform .18s ease, box-shadow .18s ease; }
+.template-card:hover { transform: translateY(-4px); box-shadow: 0 18px 36px -16px rgba(74,58,28,.45); }
+.template-card:active { transform: translateY(-1px) scale(.995); }
+@media (prefers-reduced-motion: reduce) {
+  .gold-progress span, .page-flip, .discount-pulse, .lawfic-seal { animation: none !important; }
+  .template-card:hover { transform: none; }
+}
+
 /* ---------- accessibility ---------- */
 @media (prefers-reduced-transparency: reduce) {
   body::before { background: var(--bone); }
@@ -261,4 +284,8 @@ kbd {
     min-height: 257mm !important; break-inside: avoid; break-after: page;
   }
   .crest-page:last-child { break-after: auto; }
+  .preview-page-1 .crest-doc > .crest-page:nth-child(2),
+  .preview-page-2 .crest-doc > .crest-page:nth-child(1) { display: flex !important; }
+  .page-flip { animation: none !important; transform: none !important; }
+  .lawfic-seal { animation: none !important; }
 }

@@ -8,6 +8,8 @@ import {
 } from "@/lib/invoice-crest";
 import { inr, type ActionResult, type Customer, type Folder, type Invoice, type LineItem, type Service } from "@/lib/types";
 import { InvoiceDocument } from "./invoice-document";
+import { AnimatedMoney, CrestLoader, PageFlipPreview } from "./invoice-micro";
+import { isPremiumTemplate } from "@/lib/invoice-templates";
 import { invoiceActions } from "./actions-client";
 import { rupeesInput, titleCase } from "./format";
 import { Modal } from "./ui-client";
@@ -94,6 +96,7 @@ export function DocumentFormModal({
   const [termsTitle, setTermsTitle] = useState(initial?.terms_title ?? DEFAULT_TERMS_TITLE);
   const [termsBody, setTermsBody] = useState(initial?.terms_body ?? DEFAULT_TERMS_BODY);
   const [tab, setTab] = useState<"edit" | "preview">("edit");
+  const [templateSwitching, setTemplateSwitching] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveState, setSaveState] = useState<string>(docId ? "Autosave on" : "Draft kept on this device");
   const [error, setError] = useState<string | null>(null);
@@ -272,7 +275,7 @@ export function DocumentFormModal({
             </select>
           ))}
           {field("Template", (
-            <select className="select" value={template} onChange={(e) => { touch(); setTemplate(asTemplate(e.target.value)); }}>
+            <select className="select" value={template} onChange={(e) => { touch(); setTemplate(asTemplate(e.target.value)); setTemplateSwitching(true); setTimeout(() => setTemplateSwitching(false), 650); }}>
               {INVOICE_TEMPLATES.map((t) => <option key={t} value={t}>{TEMPLATE_META[t].name}</option>)}
             </select>
           ))}
@@ -407,14 +410,14 @@ export function DocumentFormModal({
         <dl className="card px-4 py-3.5 space-y-1.5 text-[13px]" style={{ background: "rgba(255,253,248,.65)" }}>
           <div className="flex justify-between"><dt className="muted">Sub total</dt><dd className="tnum">{inr(totals.subtotal_paise)}</dd></div>
           {totals.discount_amount_paise > 0 ? (
-            <div className="flex justify-between" style={{ color: "#8a5a12" }}>
+            <div className="flex justify-between discount-pulse" key={totals.discount_amount_paise} style={{ color: "#8a5a12", borderRadius: 6 }}>
               <dt>Discount{discountMode === "percent" ? ` (${discountValue || 0}%)` : ""}</dt>
               <dd className="tnum">− {inr(totals.discount_amount_paise)}</dd>
             </div>
           ) : null}
           <div className="flex justify-between"><dt className="muted">GST ({gstPercent || 0}% on professional)</dt><dd className="tnum">{inr(totals.gst_amount_paise)}</dd></div>
           <div className="flex justify-between pt-1.5 font-semibold text-[15px]" style={{ borderTop: "1px solid var(--line)" }}>
-            <dt>Total</dt><dd className="tnum">{inr(totals.total_paise)}</dd>
+            <dt>Total</dt><dd><AnimatedMoney paise={totals.total_paise} /></dd>
           </div>
           <p className="muted text-[12px] italic">{amountInWords(totals.total_paise)}</p>
         </dl>
@@ -475,7 +478,9 @@ export function DocumentFormModal({
 
   const preview = (
     <div className="scroll-thin" style={{ maxHeight: "calc(100vh - 240px)", overflowY: "auto", borderRadius: 12 }}>
-      <InvoiceDocument inv={previewInvoice} customer={customer} template={template} />
+      <PageFlipPreview hasTerms={isPremiumTemplate(template) && includeTerms} signal={template}>
+        <InvoiceDocument inv={previewInvoice} customer={customer} template={template} />
+      </PageFlipPreview>
     </div>
   );
 
@@ -483,10 +488,12 @@ export function DocumentFormModal({
     <Modal
       title={title}
       sub={isInvoice
-        ? "Live editor — the document on the right updates as you type. LAWFIC Crest is the default template."
+        ? "Live editor — preview updates as you type. 10 templates: Crest + 6 premium designs, each with Terms page 2."
         : "GST applies to the professional fee only — never the government fee."}
       onClose={onClose} xl={isInvoice} wide={!isInvoice}
     >
+      <CrestLoader active={saving || templateSwitching}
+        label={saving ? (docId ? "Saving document…" : "Generating invoice…") : `Applying ${TEMPLATE_META[template].name}…`} />
       {isInvoice ? (
         <div className="flex gap-2 mb-4 lg:hidden" role="tablist" aria-label="Editor view">
           {(["edit", "preview"] as const).map((t) => (

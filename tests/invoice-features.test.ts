@@ -6,6 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 const {
   asTemplate, emailShareUrl, renumberWrites, reorderWrites, shareExpiry,
+  INVOICE_TEMPLATES, PREMIUM_TEMPLATES, TEMPLATE_META, isPremiumTemplate,
   shareMessage, shareState, sortFolders, whatsappDigits, whatsappShareUrl,
   wouldCreateCycle,
 } = (await import("../lib/invoice-templates.ts" as string)) as typeof import("../lib/invoice-templates");
@@ -17,6 +18,24 @@ test("asTemplate falls back to crest", () => {
   assert.equal(asTemplate("minimal"), "minimal");
   assert.equal(asTemplate("bogus"), "crest");
   assert.equal(asTemplate(undefined), "crest");
+});
+
+test("template registry: 10 templates, 7 premium crest-family, meta complete", () => {
+  assert.equal(INVOICE_TEMPLATES.length, 10);
+  assert.deepEqual([...PREMIUM_TEMPLATES], [
+    "crest", "royal-ink", "ivory-arch", "emerald-seal", "minimal-crest",
+    "sapphire-court", "champagne-monogram",
+  ]);
+  for (const t of INVOICE_TEMPLATES) {
+    assert.equal(asTemplate(t), t, `${t} round-trips`);
+    assert.ok(TEMPLATE_META[t].name.length > 2, `${t} has a name`);
+    assert.ok(TEMPLATE_META[t].tagline.length > 10, `${t} has a tagline`);
+  }
+  for (const t of PREMIUM_TEMPLATES) assert.ok(isPremiumTemplate(t));
+  for (const t of ["classic", "modern", "minimal", "bogus"]) {
+    assert.equal(isPremiumTemplate(t), false);
+  }
+  assert.equal(new Set(INVOICE_TEMPLATES).size, 10, "no duplicate template ids");
 });
 
 test("share expiry: 30 days after due date, capped at 120, floored at 7", () => {

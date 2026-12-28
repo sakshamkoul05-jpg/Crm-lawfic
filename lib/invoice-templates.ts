@@ -13,7 +13,10 @@
  * Pure functions only — unit-tested in tests/invoice-features.test.ts.
  */
 
-export const INVOICE_TEMPLATES = ["crest", "classic", "modern", "minimal"] as const;
+export const INVOICE_TEMPLATES = [
+  "crest", "royal-ink", "ivory-arch", "emerald-seal", "minimal-crest",
+  "sapphire-court", "champagne-monogram", "classic", "modern", "minimal",
+] as const;
 export type InvoiceTemplate = (typeof INVOICE_TEMPLATES)[number];
 
 export const TEMPLATE_META: Record<
@@ -24,6 +27,36 @@ export const TEMPLATE_META: Record<
     name: "LAWFIC Crest",
     tagline: "Saksham's quotation design — cream, gold crest watermark, serif",
     bestFor: "Default — quotations & invoices",
+  },
+  "royal-ink": {
+    name: "Royal Ink",
+    tagline: "Ink-black page, gold foil, glowing crest watermark",
+    bestFor: "Premium quotations",
+  },
+  "ivory-arch": {
+    name: "Ivory Arch",
+    tagline: "Cream Mughal arch frame, gold arch behind the total",
+    bestFor: "Heritage / family clients",
+  },
+  "emerald-seal": {
+    name: "Emerald Seal",
+    tagline: "Deep green side band, gold seal stamp, crest watermark",
+    bestFor: "Formal / legal feel",
+  },
+  "minimal-crest": {
+    name: "Minimal Crest",
+    tagline: "White hairlines, huge serif numerals, cropped watermark",
+    bestFor: "Corporate / print & file",
+  },
+  "sapphire-court": {
+    name: "Sapphire Court",
+    tagline: "Sapphire navy, platinum pinstripes, crest medallion",
+    bestFor: "Court / compliance work",
+  },
+  "champagne-monogram": {
+    name: "Champagne Monogram",
+    tagline: "Champagne editorial layout, oversized LAWFIC monogram",
+    bestFor: "Brand-led proposals",
   },
   classic: {
     name: "Classic LAWFIC",
@@ -43,6 +76,17 @@ export const TEMPLATE_META: Record<
 };
 
 export const DEFAULT_TEMPLATE: InvoiceTemplate = "crest";
+
+/** Premium crest-family templates: Page 1 + editable T&C Page 2, crest
+ *  watermark, discount/GST/words/payment/renewal wired to live data. */
+export const PREMIUM_TEMPLATES = [
+  "crest", "royal-ink", "ivory-arch", "emerald-seal", "minimal-crest",
+  "sapphire-court", "champagne-monogram",
+] as const;
+export type PremiumTemplate = (typeof PREMIUM_TEMPLATES)[number];
+export function isPremiumTemplate(t: string): t is PremiumTemplate {
+  return (PREMIUM_TEMPLATES as readonly string[]).includes(t);
+}
 
 export function asTemplate(value: unknown): InvoiceTemplate {
   return (INVOICE_TEMPLATES as readonly string[]).includes(value as string)

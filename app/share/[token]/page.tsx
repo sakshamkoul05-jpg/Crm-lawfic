@@ -79,6 +79,7 @@ export default async function SharedInvoicePage({
 
   return (
     <main className="mx-auto max-w-[840px] px-4 py-8">
+      <div aria-hidden className="no-print gold-progress"><span /></div>
       <div className="no-print flex flex-wrap items-center justify-between gap-3 mb-4">
         <p className="muted text-[13px]">
           Secure invoice link · expires {new Date(link.expires_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}

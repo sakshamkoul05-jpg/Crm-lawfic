@@ -161,7 +161,7 @@ export interface Invoice {
   due_date: string | null;
   notes: string | null;
   /** Invoice template (migration 0004/0005); absent before it runs. */
-  template?: "crest" | "classic" | "modern" | "minimal";
+  template?: "crest" | "royal-ink" | "ivory-arch" | "emerald-seal" | "minimal-crest" | "sapphire-court" | "champagne-monogram" | "classic" | "modern" | "minimal";
   /** Crest document fields (migration 0005); absent before it runs. */
   doc_type?: "quotation" | "invoice";
   discount_mode?: "flat" | "percent";
@@ -197,7 +197,7 @@ export interface Folder {
 export interface InvoiceShareLink {
   id: string;
   invoice_id: string;
-  template: "crest" | "classic" | "modern" | "minimal";
+  template: "crest" | "royal-ink" | "ivory-arch" | "emerald-seal" | "minimal-crest" | "sapphire-court" | "champagne-monogram" | "classic" | "modern" | "minimal";
   created_by: string;
   expires_at: string;
   revoked_at: string | null;

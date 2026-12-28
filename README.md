@@ -42,6 +42,11 @@ Supabase dashboard → SQL Editor → run in order:
    editable page-2 Terms & Conditions + admin default T&C in app_settings;
    app degrades gracefully until this runs, but crest fields/discount
    detail/terms persistence need it)
+6. `supabase/migrations/0006_premium_templates.sql`
+   (six premium templates — Royal Ink, Ivory Arch, Emerald Seal,
+   Minimal Crest, Sapphire Court, Champagne Monogram — 10 total, each
+   premium design with crest watermark + editable T&C page 2; previews
+   work before it runs, saving a new template choice needs it)
    (invoice templates, secure expiring share links, folder ordering;
    the app degrades gracefully until this runs, but share links and
    persisted folder order need it)
