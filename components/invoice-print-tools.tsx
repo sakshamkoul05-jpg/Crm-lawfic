@@ -11,6 +11,7 @@ import { ShareSheet } from "./share-sheet";
 import { TemplateGallery } from "./template-gallery";
 import { CrestLoader, PageFlipPreview } from "./invoice-micro";
 import { isPremiumTemplate } from "@/lib/invoice-templates";
+import { fitPrintPages } from "./print-fit";
 
 /**
  * Print view chrome: template gallery switcher (persists the choice),
@@ -48,7 +49,7 @@ export function InvoicePrintTools({
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSharing(true)}>
           ↗ Share
         </button>
-        <button type="button" className="btn btn-sm" onClick={() => window.print()}>
+        <button type="button" className="btn btn-sm" onClick={() => { fitPrintPages(); window.print(); }}>
           Print / save PDF
         </button>
       </div>

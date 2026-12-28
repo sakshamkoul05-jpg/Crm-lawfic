@@ -267,7 +267,12 @@ kbd {
 }
 
 @media print {
-  @page { size: A4; margin: 12mm; }
+  /* Exact A4 fit: zero page margin (also suppresses Chrome date/URL
+     header-footer). Each designed page is laid out at 1/0.87 scale and
+     zoomed back, so one .crest-page == exactly one printed A4 page —
+     no footer/T&C spill onto extra pages (28 Dec bug: 2 pages -> 4). */
+  @page { size: A4; margin: 0; }
+  html, body { margin: 0 !important; padding: 0 !important; }
   body::before { display: none; }
   body { background: #fff; }
   .no-print { display: none !important; }
@@ -278,10 +283,16 @@ kbd {
     break-inside: avoid;
   }
   /* LAWFIC Crest: full-bleed A4 pages, page 2 = Terms & Conditions */
-  .crest-doc { gap: 0 !important; }
+  .crest-doc { display: block !important; }
   .crest-page {
+    zoom: 0.87;
+    width: calc(210mm / 0.87) !important;
+    height: calc(296.6mm / 0.87) !important;
+    min-height: 0 !important; max-height: calc(296.6mm / 0.87) !important;
+    overflow: hidden !important; box-sizing: border-box !important;
+    margin: 0 !important;
     border: 1.5px solid #b8912f !important; border-radius: 0 !important;
-    min-height: 257mm !important; break-inside: avoid; break-after: page;
+    break-inside: avoid; break-after: page;
   }
   .crest-page:last-child { break-after: auto; }
   .preview-page-1 .crest-doc > .crest-page:nth-child(2),

@@ -5,6 +5,7 @@ import {
 } from "@/lib/invoice-crest";
 import { LAWFIC, type PremiumTemplate } from "@/lib/invoice-templates";
 import { inr, type Customer, type Invoice } from "@/lib/types";
+import { PrintFit } from "./print-fit";
 
 /**
  * Premium crest-family documents — one data shape, seven skins, all with
@@ -218,7 +219,7 @@ function Frame({ t, children, page, pages }: {
   );
 }
 
-function Header({ t, label }: { t: Theme; label: string }) {
+function Header({ t, label, compact = false }: { t: Theme; label: string; compact?: boolean }) {
   const left = t.align === "left";
   return (
     <header style={{ textAlign: left ? "left" : "center", position: "relative" }}>
@@ -234,7 +235,7 @@ function Header({ t, label }: { t: Theme; label: string }) {
         </g>
       </svg>
       <div style={{
-        position: "relative", width: 104, height: 104, margin: left ? "0" : "0 auto",
+        position: "relative", width: compact ? 72 : 104, height: compact ? 72 : 104, margin: left ? "0" : "0 auto",
         borderRadius: "50%", border: `1.5px solid ${t.accent}`,
         outline: `1px solid ${t.soft}`, outlineOffset: 4,
         overflow: "hidden", background: "#fffdf6",
@@ -243,7 +244,7 @@ function Header({ t, label }: { t: Theme; label: string }) {
         <Image src={LAWFIC.logoUrl} alt="LAWFIC crest" width={104} height={104}
           style={{ width: "100%", height: "100%", objectFit: "cover" }} />
       </div>
-      <p style={{ margin: "16px 0 0", fontSize: 21, letterSpacing: ".34em", textIndent: left ? 0 : ".34em", fontWeight: 600 }}>
+      <p style={{ margin: compact ? "10px 0 0" : "16px 0 0", fontSize: compact ? 17 : 21, letterSpacing: ".34em", textIndent: left ? 0 : ".34em", fontWeight: 600 }}>
         LAWFIC <span style={{ color: t.accent }}>◆</span> {label.toUpperCase()}
       </p>
       <div aria-hidden style={{
@@ -266,20 +267,20 @@ function ContactBlock({ t }: { t: Theme }) {
     </div>
   );
   return (
-    <section style={{ marginTop: 22 }}>
+    <section style={{ marginTop: 14 }}>
       <div style={{
         display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(130px,1fr))", gap: 10,
-        borderTop: `1px solid ${t.soft}`, borderBottom: `1px solid ${t.soft}`, padding: "13px 0",
+        borderTop: `1px solid ${t.soft}`, borderBottom: `1px solid ${t.soft}`, padding: "10px 0",
       }}>
         {cell("CALL", CREST.call)}
         {cell("SPECIAL EMAIL", CREST.specialEmail)}
         {cell("CUSTOMER SUPPORT", CREST.supportEmail)}
         {cell("WEBSITES", CREST.website)}
       </div>
-      <p style={{ textAlign: "center", margin: "14px 0 0", fontSize: 12, letterSpacing: ".18em", color: t.muted }}>
+      <p style={{ textAlign: "center", margin: "10px 0 0", fontSize: 12, letterSpacing: ".18em", color: t.muted }}>
         issued by <span style={{ color: t.ink, fontWeight: 700, letterSpacing: ".3em" }}>LAWFIC</span>
       </p>
-      <p style={{ textAlign: "center", margin: "8px auto 0", fontSize: 11.5, lineHeight: 1.65, color: t.muted, maxWidth: 640 }}>
+      <p style={{ textAlign: "center", margin: "6px auto 0", fontSize: 11.5, lineHeight: 1.5, color: t.muted, maxWidth: 640 }}>
         {CREST.headOffice}<br />{CREST.branchOffice}
       </p>
     </section>
@@ -342,10 +343,11 @@ export function PremiumDocument({
 
   return (
     <div className="crest-doc" style={{ display: "grid", gap: 18 }}>
+      <PrintFit />
       <Frame t={t} page={1} pages={pages}>
         <Header t={t} label={label} />
 
-        <section style={{ textAlign: left ? "left" : "center", marginTop: 26 }}>
+        <section style={{ textAlign: left ? "left" : "center", marginTop: 20 }}>
           <h1 style={{ margin: 0, fontSize: "clamp(30px,5.4vw,46px)", lineHeight: 1.12, fontWeight: 700 }}>
             {business}
           </h1>
@@ -363,7 +365,7 @@ export function PremiumDocument({
           ) : null}
         </section>
 
-        <section style={{ textAlign: left ? "left" : "center", marginTop: 30, position: "relative" }}>
+        <section style={{ textAlign: left ? "left" : "center", marginTop: 22, position: "relative" }}>
           {t.decoration === "arch" ? (
             <svg aria-hidden viewBox="0 0 420 240"
               style={{ position: "absolute", left: "50%", top: -34, transform: "translateX(-50%)", width: 420, maxWidth: "92%", pointerEvents: "none" }}>
@@ -395,8 +397,8 @@ export function PremiumDocument({
         </section>
 
         <section style={{
-          ...exact, marginTop: 30, background: t.card,
-          border: `1px solid ${t.soft}`, borderRadius: 14, padding: "20px 24px",
+          ...exact, marginTop: 22, background: t.card,
+          border: `1px solid ${t.soft}`, borderRadius: 14, padding: "16px 24px",
         }}>
           <p style={{ margin: 0, fontSize: 11.5, letterSpacing: ".34em", color: t.accent, fontWeight: 700 }}>PARTICULARS</p>
           {(inv.lines?.length ? inv.lines : [{ description: "Professional services", govt_fee_paise: inv.govt_total_paise, professional_fee_paise: inv.professional_total_paise }]).map((l, i) => {
@@ -441,8 +443,8 @@ export function PremiumDocument({
         </section>
 
         <section style={{
-          ...exact, marginTop: 20, background: t.bandBg, color: t.bandFg, borderRadius: 12,
-          padding: "18px 24px", display: "flex", flexWrap: "wrap", gap: 14,
+          ...exact, marginTop: 16, background: t.bandBg, color: t.bandFg, borderRadius: 12,
+          padding: "14px 24px", display: "flex", flexWrap: "wrap", gap: 14,
           justifyContent: "space-between", alignItems: "center",
         }}>
           <div>
@@ -479,26 +481,26 @@ export function PremiumDocument({
 
       {includeTerms ? (
         <Frame t={t} page={2} pages={pages}>
-          <Header t={t} label={inv.terms_title?.trim() || DEFAULT_TERMS_TITLE} />
-          <p style={{ textAlign: left ? "left" : "center", margin: "18px 0 0", fontSize: 13, color: t.muted }}>
+          <Header t={t} compact label={inv.terms_title?.trim() || DEFAULT_TERMS_TITLE} />
+          <p style={{ textAlign: left ? "left" : "center", margin: "12px 0 0", fontSize: 12.5, color: t.muted }}>
             {business} · {label} No: {number} · {docDate(inv)}
           </p>
-          <section style={{ marginTop: 26, maxWidth: 680, width: "100%", marginInline: left ? 0 : "auto" }}>
+          <section style={{ marginTop: 18, maxWidth: 720, width: "100%", marginInline: left ? 0 : "auto" }}>
             {termsBlocks.map((b, i) =>
               b.kind === "heading" ? (
                 <h2 key={i} style={{
-                  margin: i ? "24px 0 8px" : "0 0 8px", fontSize: 16.5, letterSpacing: ".06em",
+                  margin: i ? "15px 0 5px" : "0 0 5px", fontSize: 14, letterSpacing: ".06em",
                   color: t.ink, display: "flex", alignItems: "center", gap: 10,
                 }}>
                   <span aria-hidden style={{ color: t.accent, fontSize: 10 }}>◆</span>{b.text}
                 </h2>
               ) : b.kind === "bullet" ? (
-                <p key={i} style={{ margin: "0 0 7px", paddingLeft: 22, position: "relative", fontSize: 13.5, lineHeight: 1.7, color: t.body }}>
+                <p key={i} style={{ margin: "0 0 4px", paddingLeft: 20, position: "relative", fontSize: 11.5, lineHeight: 1.5, color: t.body }}>
                   <span aria-hidden style={{ position: "absolute", left: 4, color: t.accent, fontSize: 8, top: 6 }}>◆</span>
                   {b.text}
                 </p>
               ) : (
-                <p key={i} style={{ margin: "0 0 9px", fontSize: 13.5, lineHeight: 1.7, color: t.body }}>{b.text}</p>
+                <p key={i} style={{ margin: "0 0 6px", fontSize: 11.5, lineHeight: 1.5, color: t.body }}>{b.text}</p>
               ),
             )}
           </section>
