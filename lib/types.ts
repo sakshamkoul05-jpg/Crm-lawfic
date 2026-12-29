@@ -49,7 +49,18 @@ export interface Profile {
 
 export interface Customer {
   id: string;
+  /** Composed full name (Title First Middle Last) — every screen reads this. */
   name: string;
+  /** Blueprint name parts + DOB + profile/cover (migration 0008); absent before it runs. */
+  title?: string | null;
+  first_name?: string | null;
+  middle_name?: string | null;
+  last_name?: string | null;
+  date_of_birth?: string | null;
+  profile_kind?: "upload" | "system" | "solid" | "avatar" | null;
+  profile_value?: string | null;
+  cover_kind?: "upload" | "system" | "solid" | "avatar" | null;
+  cover_value?: string | null;
   brand: string | null;
   phone: string | null;
   whatsapp: string | null;

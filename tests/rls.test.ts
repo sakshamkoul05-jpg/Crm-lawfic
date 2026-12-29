@@ -1,7 +1,7 @@
 /**
  * RLS tests for the LAWFIC CRM database layer.
  *
- * Runs the real migrations (supabase/migrations/0001–0007) against an
+ * Runs the real migrations (supabase/migrations/0001–0008) against an
  * in-process Postgres (pglite) with minimal Supabase stubs:
  *   - auth.users table + auth.uid() reading the request.jwt.claim.sub setting
  *     (exactly how Supabase exposes the JWT subject to policies)
@@ -117,7 +117,7 @@ before(async () => {
   `);
 
   // --- Real migrations ------------------------------------------------------
-  for (const file of ["0001_schema.sql", "0002_rls.sql", "0003_storage_and_seed.sql", "0004_invoice_templates_share_folders.sql", "0005_crest_discount_terms.sql", "0006_premium_templates.sql", "0007_remove_legacy_templates.sql"]) {
+  for (const file of ["0001_schema.sql", "0002_rls.sql", "0003_storage_and_seed.sql", "0004_invoice_templates_share_folders.sql", "0005_crest_discount_terms.sql", "0006_premium_templates.sql", "0007_remove_legacy_templates.sql", "0008_customer_profile.sql"]) {
     let sql = readFileSync(join(migrationsDir, file), "utf8");
     if (file === "0001_schema.sql") {
       const stripped = sql.replace(/create extension if not exists pgcrypto;/, "-- pgcrypto: not bundled in pglite, stripped for tests");
@@ -913,4 +913,43 @@ test("0007: legacy classic/modern/minimal migrated to crest and rejected after",
       1, "Minimal Crest stays",
     );
   });
+});
+
+test("0008: customer blueprint fields save, legacy rows untouched, rerun idempotent", async () => {
+  // Legacy fixture customer has null blueprint fields and still reads fine.
+  const [legacy] = await rows(
+    `select name, title, date_of_birth, profile_kind from public.customers where id = $1`, [CUST1]);
+  assert.equal(legacy.name, "Customer One");
+  assert.equal(legacy.title, null);
+  assert.equal(legacy.date_of_birth, null);
+
+  // Blueprint example saves through RLS as the owning staff member.
+  await asUser(STAFF1, async () => {
+    assert.equal(await affected(
+      `update public.customers
+          set name = 'Dr. Aarti Raj Chopra', title = 'Dr.', first_name = 'Aarti',
+              middle_name = 'Raj', last_name = 'Chopra',
+              date_of_birth = date '1994-01-21',
+              profile_kind = 'avatar', profile_value = 'av-2',
+              cover_kind = 'system', cover_value = 'sys-columns'
+        where id = $1`, [CUST1]), 1);
+    await assert.rejects(
+      db.query(`update public.customers set profile_kind = 'bogus' where id = $1`, [CUST1]),
+      /check|constraint/i, "unknown profile kind rejected");
+    await assert.rejects(
+      db.query(`update public.customers set date_of_birth = current_date + 1 where id = $1`, [CUST1]),
+      /check|constraint/i, "future DOB rejected");
+  });
+  const [saved] = await rows(
+    `select name, first_name, date_of_birth::text as dob, profile_kind, cover_value
+       from public.customers where id = $1`, [CUST1]);
+  assert.equal(saved.name, "Dr. Aarti Raj Chopra");
+  assert.equal(saved.dob, "1994-01-21");
+  assert.equal(saved.profile_kind, "avatar");
+  assert.equal(saved.cover_value, "sys-columns");
+
+  // Safe to run again (Saksham may paste it twice).
+  const sql = readFileSync(join(migrationsDir, "0008_customer_profile.sql"), "utf8");
+  await db.exec(sql);
+  await db.exec(sql);
 });

@@ -48,6 +48,13 @@ Supabase dashboard → SQL Editor → run in order:
    premium design with crest watermark + editable T&C page 2; previews
    work before it runs, saving a new template choice needs it)
 7. `supabase/migrations/0007_remove_legacy_templates.sql`
+8. `supabase/migrations/0008_customer_profile.sql`
+   (Add Customer blueprint: profile/cover photo — upload / system photo /
+   solid background / avatar — plus Title/First/Middle/Last name and
+   Date Of Birth with auto age; existing customers untouched, but
+   Add/Edit customer saving needs this migration — the app says so
+   plainly until it runs. Safe to run more than once; a paste-ready
+   copy is `RUN-THIS-migration-0008-customer-profile.sql`.)
    (removes Classic / Modern / Minimal — 7 templates remain, Crest default;
    old invoices/share links on a removed template migrate to Crest, and the
    app renders them as Crest even before this runs)
